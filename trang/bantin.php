@@ -26,7 +26,7 @@ renderPageHero('Nhật ký theo mùa', 'Một lá thư mỗi tháng — không s
     <?php if ($ok): ?>
         <div class="alert alert-success">Đã ghi nhận <?= clean($email) ?>. Lá thư mùa thu sẽ tới hộp thư của bạn.</div>
     <?php else: ?>
-        <?php if ($error): ?><div class="alert alert-error"><?= $error ?></div><?php endif; ?>
+        <?php if ($error): ?><div class="alert alert-error"><?= clean($error) ?></div><?php endif; ?>
         <form method="post" class="gift-form">
             <label>Email</label>
             <input type="email" name="email" required value="<?= clean($email) ?>">

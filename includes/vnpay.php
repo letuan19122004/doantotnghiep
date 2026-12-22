@@ -29,6 +29,7 @@ function vnpaySign(array $data) {
 function vnpayVerify(array $data) {
     $secureHash = $data['vnp_SecureHash'] ?? '';
     if ($secureHash === '') return false;
+    if (VNPAY_MODE !== 'mock' && VNPAY_HASH_SECRET === '') return false;
     return hash_equals(vnpaySign($data), $secureHash);
 }
 

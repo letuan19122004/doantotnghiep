@@ -50,6 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasReviewed) {
     $effectivenessRating = (int)($_POST['criteria_hieu_qua'] ?? 0);
 
     $errors = [];
+    if (!verifyCsrf($_POST['csrf'] ?? null)) {
+        $errors[] = 'Phiên biểu mẫu đã hết hạn. Vui lòng tải lại trang.';
+    }
     if ($overallRating < 1 || $overallRating > 5) $errors[] = 'Vui lòng chọn số sao tổng thể';
     if (empty($reviewText)) $errors[] = 'Vui lòng nhập nội dung đánh giá';
 
@@ -59,6 +62,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasReviewed) {
             $errors[] = 'Vui lòng chấm điểm đầy đủ các tiêu chí';
             break;
         }
+    }
+
+    $validatedImages = [];
+    if (!empty($_FILES['images']['name'][0])) {
+        $allowedMimes = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        $fileCount = 0;
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        foreach ($_FILES['images']['name'] as $key => $name) {
+            $errCode = $_FILES['images']['error'][$key] ?? UPLOAD_ERR_NO_FILE;
+            if ($errCode === UPLOAD_ERR_NO_FILE) continue;
+            $fileCount++;
+            if ($fileCount > 5) {
+                $errors[] = 'Chỉ được tải lên tối đa 5 ảnh.';
+                break;
+            }
+            if ($errCode !== UPLOAD_ERR_OK) {
+                $errors[] = 'Có ảnh tải lên thất bại. Vui lòng thử lại.';
+                break;
+            }
+            $tmpName = $_FILES['images']['tmp_name'][$key];
+            $size = (int) $_FILES['images']['size'][$key];
+            $mime = $finfo ? finfo_file($finfo, $tmpName) : '';
+            if (!isset($allowedMimes[$mime]) || !@getimagesize($tmpName)) {
+                $errors[] = 'Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP.';
+                break;
+            }
+            if ($size > 5 * 1024 * 1024) {
+                $errors[] = 'Mỗi ảnh không được vượt quá 5MB.';
+                break;
+            }
+            $validatedImages[] = ['tmp_name' => $tmpName, 'ext' => $allowedMimes[$mime], 'key' => $key];
+        }
+        if ($finfo) finfo_close($finfo);
     }
 
     if (empty($errors)) {
@@ -95,23 +135,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasReviewed) {
 
             $reviewId = $pdo->lastInsertId();
 
-            if (!empty($_FILES['images']['name'][0])) {
+            if ($validatedImages) {
                 $uploadDir = BASE_PATH . '/uploads/reviews/';
                 if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
 
-                foreach ($_FILES['images']['name'] as $key => $name) {
-                    if ($_FILES['images']['error'][$key] === UPLOAD_ERR_OK) {
-                        $tmpName = $_FILES['images']['tmp_name'][$key];
-                        $size = $_FILES['images']['size'][$key];
-                        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-
-                        if (in_array($ext, ['jpg','jpeg','png','webp']) && $size <= 5*1024*1024) {
-                            $filename = 'review_' . $reviewId . '_' . time() . '_' . $key . '.' . $ext;
-                            if (move_uploaded_file($tmpName, $uploadDir . $filename)) {
-                                $imgStmt = $pdo->prepare("INSERT INTO review_images (review_id, image_path) VALUES (?, ?)");
-                                $imgStmt->execute([$reviewId, $filename]);
-                            }
-                        }
+                foreach ($validatedImages as $img) {
+                    $filename = 'review_' . $reviewId . '_' . time() . '_' . $img['key'] . '_' . bin2hex(random_bytes(3)) . '.' . $img['ext'];
+                    if (move_uploaded_file($img['tmp_name'], $uploadDir . $filename)) {
+                        $imgStmt = $pdo->prepare("INSERT INTO review_images (review_id, image_path) VALUES (?, ?)");
+                        $imgStmt->execute([$reviewId, $filename]);
                     }
                 }
             }
@@ -130,100 +162,81 @@ $pageTitle = 'Viết đánh giá - ' . $service['name'];
 require_once BASE_PATH . '/includes/header.php';
 ?>
 
-<div class="container pad-page">
-    <h1>Viết đánh giá</h1>
-    <p class="lead">Dịch vụ: <strong><?= clean($service['name']) ?></strong></p>
+<div class="container pad-page" style="max-width:740px">
+    <div class="review-form-card">
+        <h1 style="font-size:30px">Viết đánh giá</h1>
+        <p class="muted">Dịch vụ: <strong style="color:var(--ink)"><?= clean($service['name']) ?></strong></p>
 
-    <?php if ($hasReviewed): ?>
-        <div class="alert alert-info">
-            Bạn đã đánh giá dịch vụ này rồi. <a href="<?= SITE_URL ?>/trang/dichvu/danhgia.php?slug=<?= urlencode($service['slug']) ?>">Xem đánh giá</a>
-        </div>
-    <?php else: ?>
-        <?php if (!empty($errors)): ?>
-            <div class="alert alert-danger">
-                <ul><?php foreach ($errors as $e) echo '<li>' . clean($e) . '</li>'; ?></ul>
+        <?php if ($hasReviewed): ?>
+            <div class="alert alert-info">
+                Bạn đã đánh giá dịch vụ này rồi. <a href="<?= SITE_URL ?>/trang/dichvu/danhgia.php?slug=<?= urlencode($service['slug']) ?>" style="font-weight:600;text-decoration:underline">Xem đánh giá</a>
             </div>
-        <?php endif; ?>
-
-        <form method="post" enctype="multipart/form-data" class="review-form">
-            <div class="form-group">
-                <label>Đánh giá tổng thể <span style="color:red">*</span></label>
-                <div class="star-rating-input">
-                    <?php for ($i = 5; $i >= 1; $i--): ?>
-                        <input type="radio" name="overall_rating" id="overall_<?= $i ?>" value="<?= $i ?>" required>
-                        <label for="overall_<?= $i ?>">★</label>
-                    <?php endfor; ?>
+        <?php else: ?>
+            <?php if (!empty($errors)): ?>
+                <div class="alert alert-error">
+                    <ul style="margin:0;padding-left:18px"><?php foreach ($errors as $e) echo '<li>' . clean($e) . '</li>'; ?></ul>
                 </div>
-            </div>
-
-            <h3>Đánh giá theo tiêu chí</h3>
-            <?php
-            $criteria = [
-                'chat_luong' => 'Chất lượng dịch vụ',
-                'tay_nghe' => 'Tay nghề',
-                'thai_do' => 'Thái độ phục vụ',
-                've_sinh' => 'Vệ sinh',
-                'khong_gian' => 'Không gian',
-                'gia_ca' => 'Giá cả',
-                'hieu_qua' => 'Hiệu quả sau liệu trình'
-            ];
-            foreach ($criteria as $key => $label):
-            ?>
-            <div class="form-group">
-                <label><?= $label ?> <span style="color:red">*</span></label>
-                <div class="star-rating-input">
-                    <?php for ($i = 5; $i >= 1; $i--): ?>
-                        <input type="radio" name="criteria_<?= $key ?>" id="<?= $key ?>_<?= $i ?>" value="<?= $i ?>" required>
-                        <label for="<?= $key ?>_<?= $i ?>">★</label>
-                    <?php endfor; ?>
-                </div>
-            </div>
-            <?php endforeach; ?>
-
-            <div class="form-group">
-                <label for="review_text">Nội dung đánh giá <span style="color:red">*</span></label>
-                <textarea id="review_text" name="review_text" rows="6" required placeholder="Chia sẻ trải nghiệm của bạn về dịch vụ..."></textarea>
-            </div>
-
-            <div class="form-group">
-                <label for="images">Hình ảnh (tối đa 5 ảnh, mỗi ảnh &lt; 5MB)</label>
-                <input type="file" id="images" name="images[]" accept="image/jpeg,image/png,image/webp" multiple>
-                <small>Định dạng: JPG, PNG, WEBP</small>
-            </div>
-
-            <?php if (!$hasCompleted): ?>
-                <p class="alert alert-warning">
-                    Dấu tích xanh “Đã sử dụng dịch vụ” sẽ xuất hiện khi spa cập nhật lịch hẹn của bạn thành “Hoàn thành”.
-                    Bạn vẫn có thể gửi đánh giá và xem trạng thái trong <a href="<?= SITE_URL ?>/khachhang/lichhen.php">Lịch hẹn của tôi</a>.
-                </p>
             <?php endif; ?>
 
-            <button type="submit" class="btn-gold">Gửi đánh giá</button>
-            <a href="<?= SITE_URL ?>/trang/dichvu/chitiet.php?slug=<?= urlencode($service['slug']) ?>" class="btn-outline">Hủy</a>
-        </form>
-    <?php endif; ?>
-</div>
+            <form method="post" enctype="multipart/form-data">
+                <input type="hidden" name="csrf" value="<?= clean(csrfToken()) ?>">
+                <div style="margin-bottom:20px">
+                    <label>Đánh giá tổng thể <span style="color:var(--error)">*</span></label>
+                    <div class="star-rating-input">
+                        <?php for ($i = 5; $i >= 1; $i--): ?>
+                            <input type="radio" name="overall_rating" id="overall_<?= $i ?>" value="<?= $i ?>" <?= (int)($_POST['overall_rating'] ?? 0) === $i ? 'checked' : '' ?> required>
+                            <label for="overall_<?= $i ?>">★</label>
+                        <?php endfor; ?>
+                    </div>
+                </div>
 
-<style>
-.review-form { max-width:700px; margin:40px 0; }
-.form-group { margin-bottom:24px; }
-.form-group label { display:block; margin-bottom:8px; font-weight:500; }
-.form-group input[type="text"],
-.form-group input[type="email"],
-.form-group textarea { width:100%; padding:12px; border:1px solid #ddd; border-radius:4px; font-family:inherit; }
-.form-group small { color:#666; font-size:13px; }
-.star-rating-input { display:flex; flex-direction:row-reverse; justify-content:flex-end; gap:4px; font-size:32px; }
-.star-rating-input input[type="radio"] { display:none; }
-.star-rating-input label { cursor:pointer; color:#ddd; transition:color 0.2s; }
-.star-rating-input input:checked ~ label,
-.star-rating-input label:hover,
-.star-rating-input label:hover ~ label { color:#c9a961; }
-.alert { padding:16px; border-radius:4px; margin:20px 0; }
-.alert-info { background:#e3f2fd; border:1px solid #90caf9; }
-.alert-danger { background:#ffebee; border:1px solid #ef5350; }
-.alert-warning { background:#fff8e1; border:1px solid #ffb74d; }
-.btn-outline { display:inline-block; padding:12px 24px; border:2px solid #c9a961; color:#c9a961; text-decoration:none; border-radius:4px; margin-left:12px; }
-.btn-outline:hover { background:#c9a961; color:#fff; }
-</style>
+                <h3 style="margin-top:24px;margin-bottom:12px">Đánh giá theo tiêu chí</h3>
+                <div class="review-criteria-grid" style="margin-bottom:20px">
+                <?php
+                $criteria = [
+                    'chat_luong' => 'Chất lượng dịch vụ',
+                    'tay_nghe' => 'Tay nghề',
+                    'thai_do' => 'Thái độ phục vụ',
+                    've_sinh' => 'Vệ sinh',
+                    'khong_gian' => 'Không gian',
+                    'gia_ca' => 'Giá cả',
+                    'hieu_qua' => 'Hiệu quả sau liệu trình'
+                ];
+                foreach ($criteria as $key => $label):
+                ?>
+                <div class="review-criteria-item">
+                    <label style="margin:0 0 6px"><?= $label ?> <span style="color:var(--error)">*</span></label>
+                    <div class="star-rating-input" style="font-size:24px;justify-content:flex-end">
+                        <?php for ($i = 5; $i >= 1; $i--): ?>
+                            <input type="radio" name="criteria_<?= $key ?>" id="<?= $key ?>_<?= $i ?>" value="<?= $i ?>" <?= (int)($_POST['criteria_' . $key] ?? 0) === $i ? 'checked' : '' ?> required>
+                            <label for="<?= $key ?>_<?= $i ?>">★</label>
+                        <?php endfor; ?>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+                </div>
+
+                <label for="review_text">Nội dung đánh giá <span style="color:var(--error)">*</span></label>
+                <textarea id="review_text" name="review_text" rows="5" required placeholder="Chia sẻ trải nghiệm của bạn về dịch vụ..."><?= clean($_POST['review_text'] ?? '') ?></textarea>
+
+                <label for="images">Hình ảnh (tối đa 5 ảnh, mỗi ảnh &lt; 5MB)</label>
+                <input type="file" id="images" name="images[]" accept="image/jpeg,image/png,image/webp" multiple>
+                <small class="muted">Định dạng: JPG, PNG, WEBP</small>
+
+                <?php if (!$hasCompleted): ?>
+                    <p class="alert alert-warning">
+                        Dấu tích xanh “Đã sử dụng dịch vụ” sẽ xuất hiện khi spa cập nhật lịch hẹn của bạn thành “Hoàn thành”.
+                        Bạn vẫn có thể gửi đánh giá và xem trạng thái trong <a href="<?= SITE_URL ?>/khachhang/lichhen.php" style="text-decoration:underline">Lịch hẹn của tôi</a>.
+                    </p>
+                <?php endif; ?>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px">
+                    <button type="submit" class="btn-gold">Gửi đánh giá</button>
+                    <a href="<?= SITE_URL ?>/trang/dichvu/chitiet.php?slug=<?= urlencode($service['slug']) ?>" class="btn-secondary">Hủy</a>
+                </div>
+            </form>
+        <?php endif; ?>
+    </div>
+</div>
 
 <?php require_once BASE_PATH . '/includes/footer.php'; ?>

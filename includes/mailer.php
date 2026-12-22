@@ -14,12 +14,15 @@ function sendSpaMail($to, $subject, $htmlBody, $type = 'general', $customerId = 
 
     $html = mailLayout($subject, $htmlBody);
     $status = 'logged';
-    $error = '';
 
-    if (defined('MAIL_DRIVER') && MAIL_DRIVER === 'smtp' && SMTP_USER && SMTP_USER !== 'yourspa@gmail.com') {
-        $ok = smtpSend($to, $subject, $html);
-        $status = $ok ? 'sent' : 'failed';
-        if (!$ok) $error = 'smtp_failed';
+    if (defined('MAIL_DRIVER') && MAIL_DRIVER === 'smtp') {
+        if (!SMTP_USER || SMTP_USER === 'yourspa@gmail.com' || !SMTP_PASS) {
+            error_log('SMTP not configured: missing SMTP_USER or SMTP_PASS');
+            $status = 'failed';
+        } else {
+            $ok = smtpSend($to, $subject, $html);
+            $status = $ok ? 'sent' : 'failed';
+        }
     }
 
     $dir = BASE_PATH . '/storage/mail';
@@ -117,6 +120,17 @@ function notifyCancelled(array $a) {
     sendSpaMail($a['email'], 'Đã huỷ lịch hẹn — ' . SITE_NAME, $inner, 'appointment_cancelled', $a['customer_id'] ?? null);
 }
 
+function notifyRescheduled(array $a) {
+    $when = date('H:i', strtotime($a['appointment_time'])) . ' · ' . date('d/m/Y', strtotime($a['appointment_date']));
+    $inner = '<p>Xin chào <strong>' . htmlspecialchars($a['full_name']) . '</strong>,</p>
+        <p>Lịch hẹn <strong>' . htmlspecialchars($a['service_name']) . '</strong> của bạn đã được đổi sang khung giờ mới:</p>
+        <p><strong>Thời gian mới:</strong> ' . $when . '<br>
+           <strong>Chuyên viên:</strong> ' . htmlspecialchars($a['staff_name'] ?? '—') . '</p>
+        <p>Vui lòng đến sớm 10 phút. Hotline 1900 1234 nếu cần hỗ trợ.</p>
+        <p><a href="' . SITE_URL . '/khachhang/lichhen.php" style="display:inline-block;background:#c4a574;color:#101915;padding:12px 20px;text-decoration:none;">Xem lịch hẹn</a></p>';
+    sendSpaMail($a['email'], 'Đã đổi lịch hẹn — ' . SITE_NAME, $inner, 'appointment_rescheduled', $a['customer_id'] ?? null);
+}
+
 function notifyReminder(array $a) {
     $when = date('H:i', strtotime($a['appointment_time'])) . ' ngày ' . date('d/m/Y', strtotime($a['appointment_date']));
     $inner = '<p>Xin chào <strong>' . htmlspecialchars($a['full_name']) . '</strong>,</p>
@@ -152,11 +166,16 @@ function smtpSend($to, $subject, $html) {
     $pass = str_replace(' ', '', SMTP_PASS);
     $fromName = SMTP_FROM_NAME;
 
+    $cryptoMethod = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+    if (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT')) {
+        $cryptoMethod |= STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+    }
+
     $ssl = [
         'verify_peer'       => false,
         'verify_peer_name'  => false,
         'allow_self_signed' => true,
-        'crypto_method'     => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+        'crypto_method'     => $cryptoMethod,
     ];
     $ctx = stream_context_create(['ssl' => $ssl]);
     $remote = ($port === 465) ? "ssl://{$host}:{$port}" : "tcp://{$host}:{$port}";
@@ -167,46 +186,92 @@ function smtpSend($to, $subject, $html) {
     }
     stream_set_timeout($fp, 20);
 
-    if (!smtpOk(smtpRead($fp), 220)) {
+    $greeting = smtpRead($fp);
+    if (!smtpOk($greeting, 220)) {
+        error_log('SMTP greeting failed: ' . trim((string) $greeting));
         fclose($fp);
         return false;
     }
-    smtpCmd($fp, 'EHLO lotus-spa.local');
-    if ($port === 587) {
-        if (!smtpOk(smtpCmd($fp, 'STARTTLS'), 220)) {
-            fclose($fp);
-            return false;
-        }
-        if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT)) {
-            error_log('SMTP STARTTLS failed');
-            fclose($fp);
-            return false;
-        }
-        smtpCmd($fp, 'EHLO lotus-spa.local');
+    $ehlo = smtpCmd($fp, 'EHLO lotus-spa.local');
+    if (!smtpOk($ehlo, 250)) {
+        error_log('SMTP EHLO failed: ' . trim((string) $ehlo));
+        fclose($fp);
+        return false;
     }
-    smtpCmd($fp, 'AUTH LOGIN');
-    smtpCmd($fp, base64_encode($user));
+    if ($port === 587) {
+        $starttls = smtpCmd($fp, 'STARTTLS');
+        if (!smtpOk($starttls, 220)) {
+            error_log('SMTP STARTTLS cmd failed: ' . trim((string) $starttls));
+            fclose($fp);
+            return false;
+        }
+        if (!@stream_socket_enable_crypto($fp, true, $cryptoMethod)) {
+            error_log('SMTP STARTTLS crypto failed');
+            fclose($fp);
+            return false;
+        }
+        $ehloTls = smtpCmd($fp, 'EHLO lotus-spa.local');
+        if (!smtpOk($ehloTls, 250)) {
+            error_log('SMTP EHLO TLS failed: ' . trim((string) $ehloTls));
+            fclose($fp);
+            return false;
+        }
+    }
+    $authStart = smtpCmd($fp, 'AUTH LOGIN');
+    if (!smtpOk($authStart, 334)) {
+        error_log('SMTP AUTH LOGIN failed: ' . trim((string) $authStart));
+        fclose($fp);
+        return false;
+    }
+    $authUser = smtpCmd($fp, base64_encode($user));
+    if (!smtpOk($authUser, 334)) {
+        error_log('SMTP AUTH USER failed: ' . trim((string) $authUser));
+        fclose($fp);
+        return false;
+    }
     $auth = smtpCmd($fp, base64_encode($pass));
     if (!smtpOk($auth, 235)) {
         error_log('SMTP AUTH failed: ' . trim((string) $auth));
         fclose($fp);
         return false;
     }
-    if (!smtpOk(smtpCmd($fp, 'MAIL FROM: <' . $user . '>'), 250)
-        || !smtpOk(smtpCmd($fp, 'RCPT TO: <' . $to . '>'), 250)
-        || !smtpOk(smtpCmd($fp, 'DATA'), 354)
-    ) {
+    $mailFrom = smtpCmd($fp, 'MAIL FROM: <' . $user . '>');
+    if (!smtpOk($mailFrom, 250)) {
+        error_log('SMTP MAIL FROM failed: ' . trim((string) $mailFrom));
         fclose($fp);
         return false;
     }
-    $headers  = 'From: =?UTF-8?B?' . base64_encode($fromName) . '?= <' . $user . ">\r\n";
+    $rcptTo = smtpCmd($fp, 'RCPT TO: <' . $to . '>');
+    if (!smtpOk($rcptTo, 250)) {
+        error_log('SMTP RCPT TO failed: ' . trim((string) $rcptTo));
+        fclose($fp);
+        return false;
+    }
+    $dataCmd = smtpCmd($fp, 'DATA');
+    if (!smtpOk($dataCmd, 354)) {
+        error_log('SMTP DATA failed: ' . trim((string) $dataCmd));
+        fclose($fp);
+        return false;
+    }
+
+    $domain = substr(strrchr($user, '@') ?: '@lotus-spa.local', 1);
+    $messageId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
+    $headers  = 'Date: ' . date('r') . "\r\n";
+    $headers .= 'Message-ID: ' . $messageId . "\r\n";
+    $headers .= 'From: =?UTF-8?B?' . base64_encode($fromName) . '?= <' . $user . ">\r\n";
     $headers .= 'To: <' . $to . ">\r\n";
     $headers .= 'Subject: =?UTF-8?B?' . base64_encode($subject) . "?=\r\n";
     $headers .= "MIME-Version: 1.0\r\n";
     $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
-    $headers .= "Content-Transfer-Encoding: 8bit\r\n\r\n";
-    fwrite($fp, $headers . $html . "\r\n.\r\n");
-    $ok = smtpOk(smtpRead($fp), 250);
+    $headers .= "Content-Transfer-Encoding: base64\r\n\r\n";
+
+    $body = chunk_split(base64_encode($html), 76, "\r\n");
+    fwrite($fp, $headers . $body . ".\r\n");
+    $sendResp = smtpRead($fp);
+    $ok = smtpOk($sendResp, 250);
+    if (!$ok) {
+        error_log('SMTP send failed: ' . trim((string) $sendResp));
+    }
     smtpCmd($fp, 'QUIT');
     fclose($fp);
     return $ok;

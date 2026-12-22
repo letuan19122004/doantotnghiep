@@ -1,0 +1,15 @@
+flowchart TD
+A["Nhận câu hỏi JSON"]
+B["Kiểm tra độ dài; đọc 6 tin gần nhất"]
+C{Có yêu cầu ngoài phạm vi?}
+D["Trả giới hạn hỗ trợ"]
+E["Nhận diện giờ trống / dịch vụ / chủ đề"]
+F["Truy vấn dữ liệu hoặc chọn liên kết"]
+G["Ghi 2 tin và trả JSON"]
+A --> B
+B --> C
+C -->|Có| D
+C -->|Không| E
+E --> F
+F --> G
+D --> G

@@ -40,8 +40,9 @@ $period = match ($reportType) {
     'month' => "DATE_FORMAT(p.paid_at, '%Y-%m')",
     'year' => 'YEAR(p.paid_at)',
 };
-$revenueData = $serviceRevenue = [];
-if (!$reportError) {
+$isSuper = isSuperAdmin();
+$revenueData = $serviceRevenue = $staffPerformance = [];
+if ($isSuper && !$reportError) {
     $where = "WHERE p.status = 'success' AND p.paid_at IS NOT NULL";
     if ($bounds) {
         $where .= ' AND p.paid_at >= ? AND p.paid_at < ?';
@@ -58,6 +59,20 @@ if (!$reportError) {
         $where GROUP BY s.id, s.name ORDER BY total DESC, s.name, s.id");
     $stmt->execute($bounds);
     $serviceRevenue = $stmt->fetchAll();
+
+    $appWhere = $bounds ? ' AND a.appointment_date >= ? AND a.appointment_date < ?' : '';
+    $perfStmt = $pdo->prepare("SELECT st.id, st.full_name,
+            COUNT(a.id) AS total_bookings,
+            SUM(CASE WHEN a.status = 'completed' THEN 1 ELSE 0 END) AS completed_count,
+            SUM(CASE WHEN a.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+            COALESCE(SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END), 0) AS revenue
+        FROM staff st
+        LEFT JOIN appointments a ON a.staff_id = st.id $appWhere
+        LEFT JOIN payments p ON p.appointment_id = a.id AND p.status = 'success'
+        GROUP BY st.id, st.full_name
+        ORDER BY revenue DESC, completed_count DESC, st.full_name ASC");
+    $perfStmt->execute($bounds);
+    $staffPerformance = $perfStmt->fetchAll();
 }
 
 $revenueTotal = array_sum(array_column($revenueData, 'total'));
@@ -68,6 +83,10 @@ $exportQuery = http_build_query([
 ]);
 
 if (($_GET['export'] ?? '') === 'csv') {
+    if (!$isSuper) {
+        http_response_code(403);
+        exit('Chỉ quản trị viên mới được xuất báo cáo doanh thu.');
+    }
     if ($reportError) {
         http_response_code(400);
         header('Content-Type: text/plain; charset=UTF-8');
@@ -120,28 +139,46 @@ unset($slice);
 $totalCustomers = $pdo->query("SELECT COUNT(*) c FROM customers")->fetch()['c'];
 $todayAppointments = $pdo->query("SELECT COUNT(*) c FROM appointments WHERE appointment_date = CURDATE() AND status != 'cancelled'")->fetch()['c'];
 $pendingAppointments = $pdo->query("SELECT COUNT(*) c FROM appointments WHERE status = 'pending'")->fetch()['c'];
+$completedToday = $pdo->query("SELECT COUNT(*) c FROM appointments WHERE appointment_date = CURDATE() AND status = 'completed'")->fetch()['c'];
+$todayRevenue = $pdo->query("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE status='success' AND DATE(paid_at) = CURDATE()")->fetch()['s'];
 $monthRevenue = $pdo->query("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE status='success' AND MONTH(paid_at) = MONTH(CURDATE()) AND YEAR(paid_at) = YEAR(CURDATE())")->fetch()['s'];
 
-$stmt = $pdo->query("SELECT a.*, c.full_name AS customer_name, s.name AS service_name
+$stmt = $pdo->query("SELECT a.*, c.full_name AS customer_name, c.phone AS customer_phone, s.name AS service_name, st.full_name AS staff_name
     FROM appointments a
     JOIN customers c ON c.id = a.customer_id
     JOIN services s ON s.id = a.service_id
+    LEFT JOIN staff st ON st.id = a.staff_id
     WHERE a.appointment_date = CURDATE()
     ORDER BY a.appointment_time");
 $todayList = $stmt->fetchAll();
+
+$upcomingStmt = $pdo->query("SELECT a.*, c.full_name AS customer_name, c.phone AS customer_phone, s.name AS service_name, st.full_name AS staff_name
+    FROM appointments a
+    JOIN customers c ON c.id = a.customer_id
+    JOIN services s ON s.id = a.service_id
+    LEFT JOIN staff st ON st.id = a.staff_id
+    WHERE a.appointment_date > CURDATE() AND a.status IN ('pending', 'confirmed')
+    ORDER BY a.appointment_date ASC, a.appointment_time ASC
+    LIMIT 8");
+$upcomingList = $upcomingStmt->fetchAll();
 require_once __DIR__ . '/includes/admin_layout_top.php';
 ?>
-<h1>Tổng quan</h1>
+<h1>Tổng quan hoạt động</h1>
 <div class="stat-grid">
-    <div class="stat-card"><div class="num"><?= $todayAppointments ?></div>Lịch hẹn hôm nay</div>
-    <div class="stat-card"><div class="num"><?= $pendingAppointments ?></div>Đang chờ xác nhận</div>
-    <div class="stat-card"><div class="num"><?= $totalCustomers ?></div>Tổng khách hàng</div>
-    <div class="stat-card"><div class="num"><?= formatMoney($monthRevenue) ?></div>Doanh thu tháng này</div>
+    <div class="stat-card"><div class="num"><?= (int) $todayAppointments ?></div><div class="stat-label">Lịch hẹn hôm nay</div></div>
+    <div class="stat-card stat-card--warn"><div class="num"><?= (int) $pendingAppointments ?></div><div class="stat-label">Đang chờ xác nhận</div></div>
+    <div class="stat-card stat-card--ok"><div class="num"><?= (int) $completedToday ?></div><div class="stat-label">Hoàn thành hôm nay</div></div>
+    <?php if ($isSuper): ?>
+        <div class="stat-card stat-card--info"><div class="num"><?= formatMoney($todayRevenue) ?></div><div class="stat-label">Doanh thu hôm nay</div></div>
+        <div class="stat-card"><div class="num"><?= formatMoney($monthRevenue) ?></div><div class="stat-label">Doanh thu tháng này</div></div>
+    <?php endif; ?>
+    <div class="stat-card"><div class="num"><?= (int) $totalCustomers ?></div><div class="stat-label">Tổng khách hàng</div></div>
 </div>
 
-<h2>Thống kê doanh thu</h2>
+<?php if ($isSuper): ?>
+<h2>Thống kê doanh thu &amp; Hiệu suất</h2>
 
-<form method="get" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-bottom:20px; background:#f9f9f9; padding:16px; border-radius:8px;">
+<form method="get" class="filter-bar card" style="margin-bottom:20px">
     <label>Xem theo
         <select name="report_type" onchange="this.form.submit()" style="padding:6px 10px; border-radius:4px; border:1px solid #ccc;">
             <option value="day" <?= $reportType==='day'?'selected':'' ?>>Theo ngày</option>
@@ -156,7 +193,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
     <?php elseif ($reportType !== 'year'): ?>
     <label>Năm
         <select name="year" onchange="this.form.submit()" style="padding:6px 10px; border-radius:4px; border:1px solid #ccc;">
-            <?php for($y=date('Y'); $y>=2020; $y--): ?>
+            <?php for ($y = (int) date('Y'); $y >= 2020; $y--): ?>
                 <option value="<?= $y ?>" <?= $selectedYear===$y?'selected':'' ?>><?= $y ?></option>
             <?php endfor; ?>
         </select>
@@ -180,21 +217,22 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
 <?php if ($reportError): ?>
 <div class="alert alert-error" role="alert"><?= clean($reportError) ?></div>
 <?php else: ?>
-<div style="display:flex; gap:16px; margin-bottom:16px;">
-    <div style="flex:1; background:#e8f5e9; padding:16px; border-radius:8px; text-align:center;">
-        <div style="font-size:22px; font-weight:700; color:#2e7d32;"><?= formatMoney($revenueTotal) ?></div>
-        <div style="color:#555; font-size:13px;">Tổng doanh thu</div>
+<div class="stat-grid" style="margin-bottom:16px">
+    <div class="stat-card stat-card--ok">
+        <div class="num"><?= formatMoney($revenueTotal) ?></div>
+        <div class="stat-label">Tổng doanh thu kỳ chọn</div>
     </div>
-    <div style="flex:1; background:#e3f2fd; padding:16px; border-radius:8px; text-align:center;">
-        <div style="font-size:22px; font-weight:700; color:#1565c0;"><?= $revenueCount ?></div>
-        <div style="color:#555; font-size:13px;">Tổng giao dịch thành công</div>
+    <div class="stat-card stat-card--info">
+        <div class="num"><?= (int) $revenueCount ?></div>
+        <div class="stat-label">Tổng giao dịch thành công</div>
     </div>
 </div>
 
 <?php if(empty($revenueData)): ?>
     <p style="color:#888;">Chưa có dữ liệu doanh thu cho kỳ này.</p>
 <?php else: ?>
-<table class="data-table" style="margin-bottom:32px;">
+<div class="table-wrap">
+<table class="data-table">
     <thead><tr>
         <th><?= $periodLabels[$reportType] ?></th>
         <th style="text-align:right;">Số giao dịch</th>
@@ -215,6 +253,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
     </tr>
     </tbody>
 </table>
+</div>
 <?php endif; ?>
 
 <h3>Doanh thu theo dịch vụ</h3>
@@ -239,7 +278,8 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
             </div>
         </figure>
     <?php endif; ?>
-    <table class="data-table" style="margin-bottom:32px;">
+    <div class="table-wrap">
+    <table class="data-table">
         <thead><tr><th>Dịch vụ</th><th style="text-align:right;">Số giao dịch</th><th style="text-align:right;">Doanh thu</th></tr></thead>
         <tbody>
         <?php foreach ($serviceRevenue as $row): ?>
@@ -251,26 +291,85 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
+<?php endif; ?>
+
+<h3>Hiệu suất chuyên viên</h3>
+<?php if (!$staffPerformance): ?>
+    <p>Chưa có dữ liệu chuyên viên.</p>
+<?php else: ?>
+    <div class="table-wrap">
+    <table class="data-table">
+        <thead><tr><th>Chuyên viên</th><th style="text-align:right;">Tổng lịch</th><th style="text-align:right;">Hoàn thành</th><th style="text-align:right;">Đã hủy</th><th style="text-align:right;">Tỷ lệ hoàn thành</th><th style="text-align:right;">Doanh thu</th></tr></thead>
+        <tbody>
+        <?php foreach ($staffPerformance as $sp):
+            $tot = (int) $sp['total_bookings'];
+            $comp = (int) $sp['completed_count'];
+            $rate = $tot > 0 ? round(($comp / $tot) * 100) . '%' : '—';
+        ?>
+            <tr>
+                <td><strong><?= clean($sp['full_name']) ?></strong></td>
+                <td style="text-align:right;"><?= $tot ?></td>
+                <td style="text-align:right;"><?= $comp ?></td>
+                <td style="text-align:right;"><?= (int) $sp['cancelled_count'] ?></td>
+                <td style="text-align:right;"><?= $rate ?></td>
+                <td style="text-align:right;font-weight:600;color:var(--success)"><?= formatMoney($sp['revenue']) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    </div>
+<?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>
 
-<h2>Lịch hẹn hôm nay</h2>
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <h2 style="margin:0">Lịch hẹn hôm nay</h2>
+    <a href="<?= SITE_URL ?>/admin/appointments.php" class="btn-small btn-secondary">Quản lý lịch hẹn →</a>
+</div>
 <?php if (!$todayList): ?>
-    <p>Không có lịch hẹn nào hôm nay.</p>
+    <div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Không có lịch hẹn nào hôm nay.</p></div>
 <?php else: ?>
+<div class="table-wrap" style="margin-top:12px">
 <table class="data-table">
-    <thead><tr><th>Giờ</th><th>Khách hàng</th><th>Dịch vụ</th><th>Trạng thái</th></tr></thead>
+    <thead><tr><th>Giờ</th><th>Khách hàng</th><th>Dịch vụ</th><th>Chuyên viên</th><th>Thanh toán</th><th>Trạng thái</th></tr></thead>
     <tbody>
     <?php foreach ($todayList as $a): ?>
         <tr>
-            <td><?= substr($a['appointment_time'],0,5) ?></td>
-            <td><?= clean($a['customer_name']) ?></td>
+            <td><strong><?= substr($a['appointment_time'],0,5) ?></strong></td>
+            <td><?= clean($a['customer_name']) ?><br><small class="muted"><?= clean($a['customer_phone']) ?></small></td>
             <td><?= clean($a['service_name']) ?></td>
-            <td><span class="badge badge-<?= $a['status'] ?>"><?= clean($a['status']) ?></span></td>
+            <td><?= clean($a['staff_name'] ?? 'Chưa phân công') ?></td>
+            <td><span class="badge badge-<?= clean($a['payment_status']) ?>"><?= statusLabel($a['payment_status']) ?></span></td>
+            <td><span class="badge badge-<?= clean($a['status']) ?>"><?= statusLabel($a['status']) ?></span></td>
         </tr>
     <?php endforeach; ?>
     </tbody>
 </table>
+</div>
+<?php endif; ?>
+
+<h2>Lịch hẹn sắp tới</h2>
+<?php if (!$upcomingList): ?>
+    <div class="card"><p class="muted" style="margin:0">Chưa có lịch hẹn sắp tới.</p></div>
+<?php else: ?>
+<div class="table-wrap">
+<table class="data-table">
+    <thead><tr><th>Ngày &amp; Giờ</th><th>Khách hàng</th><th>Dịch vụ</th><th>Chuyên viên</th><th>Trạng thái</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($upcomingList as $u): ?>
+        <tr>
+            <td><?= date('d/m/Y', strtotime($u['appointment_date'])) ?> · <strong><?= substr($u['appointment_time'],0,5) ?></strong></td>
+            <td><?= clean($u['customer_name']) ?><br><small class="muted"><?= clean($u['customer_phone']) ?></small></td>
+            <td><?= clean($u['service_name']) ?></td>
+            <td><?= clean($u['staff_name'] ?? 'Chưa phân công') ?></td>
+            <td><span class="badge badge-<?= clean($u['status']) ?>"><?= statusLabel($u['status']) ?></span></td>
+            <td><a href="<?= SITE_URL ?>/admin/appointments.php?view=day&amp;date=<?= $u['appointment_date'] ?>" class="btn-small btn-secondary">Xem</a></td>
+        </tr>
+    <?php endforeach; ?>
+    </tbody>
+</table>
+</div>
 <?php endif; ?>
 
 <?php require_once __DIR__ . '/includes/admin_layout_bottom.php'; ?>

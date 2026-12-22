@@ -1,62 +1,52 @@
 <?php
 require_once __DIR__ . '/config/config.php';
 $pageTitle = 'Trang chủ';
-$pageDesc = 'Lotus Spa — maison de beauté tại Sài Gòn. Massage trị liệu, Gold Facial, liệu trình couple và không gian im lặng.';
+$pageDesc = 'Lotus Spa — Chăm sóc da, massage thư giãn và đặt lịch trực tuyến tiện lợi tại Quận 1.';
 
-$services = $pdo->query("SELECT * FROM services WHERE status='active' ORDER BY price DESC LIMIT 6")->fetchAll();
+$services = $pdo->query("SELECT s.*,
+    (SELECT ROUND(AVG(r.overall_rating), 1) FROM service_reviews r WHERE r.service_id = s.id AND r.status = 'approved') AS avg_rating,
+    (SELECT COUNT(*) FROM service_reviews r WHERE r.service_id = s.id AND r.status = 'approved') AS review_count
+    FROM services s WHERE s.status='active' ORDER BY s.price DESC LIMIT 6")->fetchAll();
 $staff = $pdo->query("SELECT * FROM staff WHERE status='active' ORDER BY id LIMIT 4")->fetchAll();
+$homePackages = $pdo->query("SELECT sp.*, sv.name AS service_name, sv.duration_minutes, sv.image AS service_image
+    FROM service_packages sp JOIN services sv ON sv.id = sp.service_id
+    WHERE sp.status='active' ORDER BY sp.price ASC LIMIT 3")->fetchAll();
 
 require_once __DIR__ . '/includes/header.php';
 ?>
-<section class="hero" style="background-image:url('<?= spaImg('hero', 2000) ?>')">
+<section class="hero" style="background-image:url('<?= spaImg('hero', 1600) ?>')">
     <div class="hero-veil"></div>
     <div class="container hero-inner">
-        <p class="eyebrow">Maison de Beauté · Sài Gòn</p>
-        <h1>Im lặng.<br>Rồi da, cơ, hơi thở<br>tự trở về.</h1>
-        <p>Lotus không phải chỗ “làm đẹp nhanh”. Đây là maison trị liệu — sen, đá nóng, vàng 24K và những nghi thức được soạn riêng.</p>
+        <p class="eyebrow">Lotus Spa · Quận 1, TP. HCM</p>
+        <h1>Chăm sóc làn da và thư giãn cơ thể mỗi ngày.</h1>
+        <p>Đặt lịch nhanh theo chuyên viên và khung giờ trống thực tế. Quy trình rõ ràng, giá niêm yết minh bạch, hỗ trợ đổi hoặc hủy lịch trước 4 giờ.</p>
         <div class="hero-actions">
-            <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold btn-lg">Đặt lịch</a>
-            <a href="<?= pageUrl('gioithieu.php') ?>" class="btn-ghost">Câu chuyện Maison</a>
+            <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold btn-lg">Đặt lịch ngay</a>
+            <a href="<?= pageUrl('dichvu/') ?>" class="btn-ghost btn-lg">Xem bảng dịch vụ</a>
         </div>
         <div class="hero-meta">
-            <span>Est. 2016</span>
-            <span>Quận 1</span>
-            <span>08:00 — 21:00</span>
-        </div>
-    </div>
-</section>
-
-<section class="section">
-    <div class="container split">
-        <div class="split-img">
-            <img src="<?= spaImg('about', 1200) ?>" alt="Không gian hương liệu Lotus Spa">
-            <span class="frame"></span>
-        </div>
-        <div class="split-copy">
-            <p class="eyebrow">Triết lý</p>
-            <h2>Một căn biệt thự,<br>không phải chuỗi.</h2>
-            <p class="lead">Chúng tôi giữ ít giường, nhiều khoảng trống. Khách được gọi bằng tên, không bằng số thứ tự. Nhạc chỉ đủ để che tiếng phố — không beat, không podcast.</p>
-            <p>Mỗi liệu trình bắt đầu bằng trà sen Huế và kết thúc bằng mười phút im. Không upsell khi bạn đang nằm. Concierge AI hỗ trợ 24/7 khi bạn cần hỏi giá, giờ trống, hay chọn đúng chuyên viên.</p>
-            <a href="<?= pageUrl('gioithieu.php') ?>" class="btn-secondary">Đọc câu chuyện</a>
+            <span>Mở cửa: 08:00 — 21:00</span>
+            <span>Hotline: 1900 1234</span>
+            <span>Đặt lịch trực tuyến 24/7</span>
         </div>
     </div>
 </section>
 
 <section class="stats">
     <div class="container stats-row">
-        <div class="stat"><b>10</b><span>Năm maison</span></div>
-        <div class="stat"><b>12</b><span>Liệu trình signature</span></div>
-        <div class="stat"><b>5</b><span>Chuyên viên cố định</span></div>
-        <div class="stat"><b>21h</b><span>Đóng cửa mỗi ngày</span></div>
+        <div class="stat"><b>12+</b><span>Liệu trình chăm sóc</span></div>
+        <div class="stat"><b>5</b><span>Chuyên viên kinh nghiệm</span></div>
+        <div class="stat"><b>4 bước</b><span>Đặt lịch nhanh gọn</span></div>
+        <div class="stat"><b>08:00–21:00</b><span>Phục vụ tất cả các ngày</span></div>
     </div>
 </section>
 
 <section class="section">
     <div class="container">
         <div class="section-head">
-            <p class="eyebrow">Menu</p>
-            <h2>Liệu trình được yêu thích</h2>
-            <p>Từ facial 45 phút đến phòng couple 120 phút. Mỗi dịch vụ có chuyên viên riêng, khung giờ thật — không overbook.</p>
+            <p class="eyebrow">Dịch vụ nổi bật</p>
+            <h2>Liệu trình được khách hàng lựa chọn nhiều</h2>
+            <p>Xem chi tiết thời lượng, mô tả và đặt khung giờ trống phù hợp với lịch trình của bạn.</p>
         </div>
         <div class="service-grid">
             <?php foreach ($services as $s): ?>
@@ -65,41 +55,39 @@ require_once __DIR__ . '/includes/header.php';
                     <img src="<?= clean($s['image'] ?: spaImg('facial', 900)) ?>" alt="<?= clean($s['name']) ?>" loading="lazy">
                 </a>
                 <div class="card-body">
-                    <p class="tag"><?= (int)$s['duration_minutes'] ?> phút</p>
+                    <span class="tag"><?= (int)$s['duration_minutes'] ?> phút</span>
                     <h3><a href="<?= pageUrl('dichvu/chitiet.php?slug=' . urlencode($s['slug'])) ?>"><?= clean($s['name']) ?></a></h3>
+                    <?php if ((int) $s['review_count'] > 0): ?>
+                        <div style="font-size:13px;margin-bottom:6px"><span class="review-star-on">★</span> <strong><?= $s['avg_rating'] ?></strong> <span class="muted">(<?= (int) $s['review_count'] ?> đánh giá)</span></div>
+                    <?php endif; ?>
                     <p><?= clean($s['description']) ?></p>
                     <p class="price"><?= formatMoney($s['price']) ?></p>
-                    <a href="<?= pageUrl('dat-lich.php?service_id=' . (int)$s['id']) ?>" class="btn-secondary">Đặt liệu trình</a>
+                    <div class="card-actions">
+                        <a href="<?= pageUrl('dichvu/chitiet.php?slug=' . urlencode($s['slug'])) ?>" class="btn-secondary">Xem chi tiết</a>
+                        <a href="<?= pageUrl('dat-lich.php?service_id=' . (int)$s['id']) ?>" class="btn-gold">Đặt lịch</a>
+                    </div>
                 </div>
             </article>
             <?php endforeach; ?>
         </div>
-        <p class="text-center" style="margin-top:40px"><a href="<?= pageUrl('dichvu/') ?>" class="btn-primary">Xem toàn bộ menu</a></p>
+        <p class="text-center" style="margin-top:32px"><a href="<?= pageUrl('dichvu/') ?>" class="btn-secondary">Xem tất cả dịch vụ</a></p>
     </div>
 </section>
 
-<section class="section" style="background:var(--cream);padding:96px 0">
-    <div class="container">
-        <div class="section-head">
-            <p class="eyebrow">Journey</p>
-            <h2>Ba gói cho những ngày cần được nâng đỡ</h2>
+<section class="section" style="background:var(--surface-soft)">
+    <div class="container split">
+        <div class="split-img">
+            <img src="<?= spaImg('about', 1000) ?>" alt="Không gian chăm sóc tại Lotus Spa" loading="lazy">
         </div>
-        <div class="pack-grid">
-            <?php foreach (SPA_PACKAGES as $p): ?>
-            <article class="pack-card <?= !empty($p['featured']) ? 'featured' : '' ?>">
-                <img src="<?= spaImg($p['image'], 900) ?>" alt="<?= clean($p['name']) ?>" loading="lazy">
-                <div class="card-body">
-                    <p class="tag"><?= clean($p['tag']) ?></p>
-                    <h3><?= clean($p['name']) ?></h3>
-                    <p><?= clean($p['desc']) ?></p>
-                    <ul>
-                        <?php foreach ($p['items'] as $item): ?><li><?= clean($item) ?></li><?php endforeach; ?>
-                    </ul>
-                    <p class="price"><?= formatMoney($p['price']) ?></p>
-                    <a href="<?= pageUrl('dichvu/goi.php') ?>" class="btn-secondary">Chi tiết gói</a>
-                </div>
-            </article>
-            <?php endforeach; ?>
+        <div class="split-copy">
+            <p class="eyebrow">Về Lotus Spa</p>
+            <h2>Dịch vụ tận tâm, rõ ràng và dễ đặt lịch.</h2>
+            <p class="lead">Chúng tôi tập trung vào chất lượng trị liệu thực tế, không gian sạch sẽ, riêng tư và quy trình phục vụ thân thiện.</p>
+            <p>Mỗi khách hàng đều được lưu lịch sử dịch vụ để chuyên viên nắm rõ tình trạng da và sở thích lực tay trong những lần ghé tiếp theo.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+                <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold">Đặt lịch ngay</a>
+                <a href="<?= pageUrl('gioithieu.php') ?>" class="btn-secondary">Tìm hiểu thêm</a>
+            </div>
         </div>
     </div>
 </section>
@@ -107,9 +95,39 @@ require_once __DIR__ . '/includes/header.php';
 <section class="section">
     <div class="container">
         <div class="section-head">
-            <p class="eyebrow">Artisans</p>
-            <h2>Đôi tay bạn sẽ nhớ</h2>
-            <p>Năm chuyên viên cố định — không freelancer. Hồ sơ da và lực tay được ghi lại sau mỗi buổi.</p>
+            <p class="eyebrow">Gói liệu trình</p>
+            <h2>Combo tiết kiệm theo nhu cầu</h2>
+        </div>
+        <div class="pack-grid">
+            <?php foreach ($homePackages as $idx => $p): ?>
+            <article class="pack-card <?= $idx === 1 ? 'featured' : '' ?>">
+                <img src="<?= clean($p['service_image'] ?: spaImg('ritual', 900)) ?>" alt="<?= clean($p['name']) ?>" loading="lazy">
+                <div class="card-body">
+                    <span class="tag"><?= (int) $p['total_sessions'] ?> buổi · <?= (int) $p['duration_minutes'] ?> phút/buổi</span>
+                    <h3><?= clean($p['name']) ?></h3>
+                    <p><?= clean($p['description']) ?></p>
+                    <ul>
+                        <li>Áp dụng: <?= clean($p['service_name']) ?></li>
+                        <li>Hạn dùng: <?= (int) $p['duration_days'] ?> ngày</li>
+                    </ul>
+                    <p class="price"><?= formatMoney($p['price']) ?></p>
+                    <div class="card-actions">
+                        <a href="<?= pageUrl('dichvu/goi.php') ?>" class="btn-secondary">Xem chi tiết</a>
+                        <a href="<?= pageUrl('dichvu/goi.php') ?>" class="btn-gold">Đăng ký gói</a>
+                    </div>
+                </div>
+            </article>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+
+<section class="section" style="background:var(--surface-soft)">
+    <div class="container">
+        <div class="section-head">
+            <p class="eyebrow">Đội ngũ chuyên viên</p>
+            <h2>Chuyên viên phụ trách trực tiếp</h2>
+            <p>Bạn có thể chọn chuyên viên quen thuộc hoặc để hệ thống tự đề xuất người đang rảnh.</p>
         </div>
         <div class="team-grid">
             <?php foreach ($staff as $st): ?>
@@ -117,39 +135,24 @@ require_once __DIR__ . '/includes/header.php';
                 <img src="<?= clean($st['avatar'] ?: spaImg('gold', 800)) ?>" alt="<?= clean($st['full_name']) ?>" loading="lazy">
                 <div class="card-body">
                     <h3><?= clean($st['full_name']) ?></h3>
-                    <p class="role">Chuyên viên</p>
+                    <p class="role">Chuyên viên trị liệu</p>
                     <p><?= clean($st['bio']) ?></p>
+                    <div class="card-actions">
+                        <a href="<?= pageUrl('dat-lich.php?staff_id=' . (int)$st['id']) ?>" class="btn-secondary">Đặt lịch cùng chuyên viên</a>
+                    </div>
                 </div>
             </article>
             <?php endforeach; ?>
         </div>
-        <p class="text-center" style="margin-top:36px"><a href="<?= pageUrl('khampha/doingu.php') ?>" class="btn-secondary">Gặp cả đội ngũ</a></p>
+        <p class="text-center" style="margin-top:28px"><a href="<?= pageUrl('khampha/doingu.php') ?>" class="btn-secondary">Xem toàn bộ đội ngũ</a></p>
     </div>
 </section>
 
-<section class="section" style="padding-top:0">
+<section class="section">
     <div class="container">
         <div class="section-head">
-            <p class="eyebrow">Maison</p>
-            <h2>Không gian</h2>
-        </div>
-        <div class="gallery-mosaic">
-            <?php foreach (array_slice(SPA_GALLERY, 0, 6) as $g): ?>
-            <a href="<?= spaImg($g['key'], 1600) ?>" data-lightbox="<?= clean($g['label']) ?>">
-                <img src="<?= spaImg($g['key'], 900) ?>" alt="<?= clean($g['label']) ?>" loading="lazy">
-                <span class="gallery-caption"><?= clean($g['label']) ?></span>
-            </a>
-            <?php endforeach; ?>
-        </div>
-        <p class="text-center" style="margin-top:32px"><a href="<?= pageUrl('khampha/khonggian.php') ?>" class="btn-secondary">Xem thêm ảnh</a></p>
-    </div>
-</section>
-
-<section class="section" style="background:var(--ivory)">
-    <div class="container">
-        <div class="section-head">
-            <p class="eyebrow">Voices</p>
-            <h2>Lời khách để lại</h2>
+            <p class="eyebrow">Đánh giá từ khách hàng</p>
+            <h2>Trải nghiệm thực tế tại spa</h2>
         </div>
         <div class="quote-grid">
             <?php foreach (SPA_TESTIMONIALS as $t): ?>
@@ -162,34 +165,12 @@ require_once __DIR__ . '/includes/header.php';
     </div>
 </section>
 
-<section class="section">
-    <div class="container">
-        <div class="section-head">
-            <p class="eyebrow">Journal</p>
-            <h2>Nhật ký sắc đẹp</h2>
-            <p>Ritual, da sau nắng, đá nóng và cách tặng một buổi im lặng.</p>
-        </div>
-        <div class="journal-grid">
-            <?php foreach (array_slice(JOURNAL_POSTS, 0, 3) as $post): ?>
-            <article class="journal-card">
-                <a href="<?= pageUrl('nhatky/baiviet.php?slug=' . urlencode($post['slug'])) ?>">
-                    <img src="<?= spaImg($post['image'], 900) ?>" alt="<?= clean($post['title']) ?>" loading="lazy">
-                </a>
-                <div class="card-body">
-                    <p class="tag"><?= clean($post['tag']) ?> · <?= date('d.m.Y', strtotime($post['date'])) ?></p>
-                    <h3><a href="<?= pageUrl('nhatky/baiviet.php?slug=' . urlencode($post['slug'])) ?>"><?= clean($post['title']) ?></a></h3>
-                    <p><?= clean($post['excerpt']) ?></p>
-                </div>
-            </article>
-            <?php endforeach; ?>
-        </div>
-    </div>
-</section>
-
 <section class="cta-band">
-    <p class="eyebrow">Reserve</p>
-    <h2>Giữ một khung giờ im lặng</h2>
-    <p>Đặt trước 2 giờ. Chọn chuyên viên, ngày, và cách thanh toán — tại Maison hoặc VNPay.</p>
-    <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold btn-lg">Đặt lịch ngay</a>
+    <div class="container">
+        <p class="eyebrow">Đặt lịch trực tuyến</p>
+        <h2>Sẵn sàng giữ khung giờ phù hợp với bạn?</h2>
+        <p>Chọn dịch vụ, chuyên viên và khung giờ trống ngay trên website. Thanh toán tại spa hoặc qua VNPay.</p>
+        <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold btn-lg">Đặt lịch ngay</a>
+    </div>
 </section>
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

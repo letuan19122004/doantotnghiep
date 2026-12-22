@@ -14,6 +14,7 @@ if (!vnpayVerify($vnpData)) {
 
 $txnRef = $vnpData['vnp_TxnRef'] ?? '';
 $responseCode = $vnpData['vnp_ResponseCode'] ?? '';
+$returnedAmount = isset($vnpData['vnp_Amount']) ? (int) $vnpData['vnp_Amount'] : null;
 
 $stmt = $pdo->prepare("SELECT p.*, a.customer_id, a.appointment_date, a.appointment_time,
         s.name AS service_name, s.price, c.full_name, c.email
@@ -38,10 +39,18 @@ $payload = [
     'full_name' => $payment['full_name'],
     'email' => $payment['email'],
     'service_name' => $payment['service_name'],
-    'price' => $payment['price'],
+    'price' => $payment['amount'],
     'transaction_code' => $txnRef,
     'customer_id' => $payment['customer_id'],
 ];
+
+$expectedAmount = (int) round(((float) $payment['amount']) * 100);
+if ($responseCode === '00' && $returnedAmount !== $expectedAmount) {
+    renderPageHero('Thanh toán', 'Số tiền giao dịch không khớp.');
+    echo '<div class="container pad-page"><div class="alert alert-error">Số tiền VNPay trả về không khớp với giao dịch.</div></div>';
+    require_once BASE_PATH . '/includes/footer.php';
+    exit;
+}
 
 if ($responseCode === '00') {
     if ($payment['status'] !== 'success') {
@@ -57,7 +66,10 @@ if ($responseCode === '00') {
         : 'Đã nhận thanh toán VNPay. Email xác nhận đã được gửi / lưu vào hộp thư.';
     echo '<div class="container pad-page text-center">
         <div class="alert alert-success">' . $confirmation . '</div>
-        <a href="' . SITE_URL . '/khachhang/lichhen.php" class="btn-gold">Xem lịch hẹn</a>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+            <a href="' . SITE_URL . '/thanhtoan/hoadon.php?appointment_id=' . (int)$payment['appointment_id'] . '" class="btn-secondary">Xem / In hóa đơn</a>
+            <a href="' . SITE_URL . '/khachhang/lichhen.php" class="btn-gold">Xem lịch hẹn</a>
+        </div>
     </div>';
 } else {
     if ($payment['status'] === 'pending') {

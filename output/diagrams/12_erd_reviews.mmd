@@ -1,0 +1,50 @@
+erDiagram
+    services {
+        string id PK
+        string name
+    }
+    customers {
+        string id PK
+        string email
+    }
+    admins {
+        string id PK
+        string role
+    }
+    appointments {
+        string id PK
+        string customer_id FK
+    }
+    service_reviews {
+        string id PK
+        string service_id FK
+        string customer_id FK
+        string appointment_id FK
+        string overall_rating
+        string status
+    }
+    review_images {
+        string id PK
+        string review_id FK
+        string image_path
+    }
+    review_likes {
+        string review_id PK, FK
+        string customer_id PK, FK
+    }
+    review_replies {
+        string id PK
+        string review_id FK
+        string customer_id FK
+        string admin_id FK
+        string reply_text
+    }
+    services ||--o{ service_reviews : "1 : N"
+    customers ||--o{ service_reviews : "1 : N"
+    appointments ||--o{ service_reviews : "1 : N"
+    service_reviews ||--o{ review_images : "1 : N"
+    service_reviews ||--o{ review_likes : "1 : N"
+    customers ||--o{ review_likes : "1 : N"
+    service_reviews ||--o{ review_replies : "1 : N"
+    admins ||--o{ review_replies : "1 : N"
+    customers ||--o{ review_replies : "1 : N"

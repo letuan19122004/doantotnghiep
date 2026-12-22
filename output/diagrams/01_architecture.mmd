@@ -1,0 +1,14 @@
+flowchart TD
+A["Trình duyệt khách hàng"]
+B["Trình duyệt quản trị"]
+C["Apache / PHP: trang, khachhang, admin, api"]
+D["includes: nghiệp vụ, phiên, xác thực, mail, thanh toán"]
+E["MariaDB / PDO"]
+F["Google OAuth / VNPay / SMTP (tùy cấu hình)"]
+G["cron và storage/mail"]
+A -->|HTTP| C
+B -->|HTTP| C
+C --> D
+D -->|SQL| E
+D --> F
+D --> G

@@ -10,6 +10,15 @@ if (!isCustomerLoggedIn()) {
 }
 
 $input = json_decode(file_get_contents('php://input'), true);
+if (!is_array($input)) {
+    $input = [];
+}
+if (!verifyCsrf($input['csrf'] ?? null)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.']);
+    exit;
+}
+
 $action = $input['action'] ?? '';
 $reviewId = (int)($input['review_id'] ?? 0);
 $customerId = currentCustomerId();
@@ -21,6 +30,14 @@ if (!$reviewId) {
 }
 
 try {
+    $reviewStmt = $pdo->prepare("SELECT id FROM service_reviews WHERE id = ? AND status = 'approved'");
+    $reviewStmt->execute([$reviewId]);
+    if (!$reviewStmt->fetch()) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Đánh giá không tồn tại']);
+        exit;
+    }
+
     switch ($action) {
         case 'like':
             $checkStmt = $pdo->prepare("SELECT 1 FROM review_likes WHERE review_id = ? AND customer_id = ?");
@@ -48,18 +65,15 @@ try {
             break;
 
         case 'reply':
-            $content = trim($input['content'] ?? $_POST['content'] ?? '');
+            $content = trim((string) ($input['content'] ?? $_POST['content'] ?? ''));
             if (empty($content)) {
                 http_response_code(400);
                 echo json_encode(['success' => false, 'message' => 'Nội dung trả lời không được để trống']);
                 exit;
             }
-
-            $reviewStmt = $pdo->prepare("SELECT id FROM service_reviews WHERE id = ?");
-            $reviewStmt->execute([$reviewId]);
-            if (!$reviewStmt->fetch()) {
-                http_response_code(404);
-                echo json_encode(['success' => false, 'message' => 'Đánh giá không tồn tại']);
+            if (mb_strlen($content) > 2000) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'message' => 'Nội dung trả lời tối đa 2000 ký tự']);
                 exit;
             }
 

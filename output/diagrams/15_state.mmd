@@ -1,0 +1,9 @@
+flowchart TD
+A["pending / unpaid"]
+B["confirmed / paid hoặc unpaid"]
+C["completed"]
+D["cancelled"]
+A -->|Xác nhận / thanh toán| B
+A -->|Hủy| D
+B -->|Hủy| D
+B -->|Hoàn thành| C

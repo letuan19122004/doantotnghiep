@@ -20,7 +20,7 @@ renderPageHero('Đội ngũ', 'Năm người. Không freelancer. Hồ sơ da và
                 <h3><?= clean($st['full_name']) ?></h3>
                 <p class="role">Chuyên viên</p>
                 <p><?= clean($st['bio']) ?></p>
-                <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-secondary">Đặt với <?= clean(explode(' ', $st['full_name'])[0]) ?></a>
+                <a href="<?= pageUrl('dat-lich.php?staff_id=' . (int)$st['id']) ?>" class="btn-secondary">Đặt với <?= clean(explode(' ', $st['full_name'])[0]) ?></a>
             </div>
         </article>
         <?php endforeach; ?>

@@ -2,15 +2,47 @@
 require_once __DIR__ . '/../config/config.php';
 requireCustomerLogin();
 
+$customerId = currentCustomerId();
 $stmt = $pdo->prepare("SELECT * FROM customers WHERE id = ?");
-$stmt->execute([currentCustomerId()]);
+$stmt->execute([$customerId]);
 $customer = $stmt->fetch();
+if (!$customer) {
+    redirect(SITE_URL . '/khachhang/dangnhap.php');
+}
 
-$stmt = $pdo->prepare("SELECT a.*, s.name AS service_name FROM appointments a
+$profileError = '';
+$profileSuccess = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
+    if (!verifyCsrf($_POST['csrf'] ?? null)) {
+        $profileError = 'Phiên biểu mẫu đã hết hạn. Vui lòng tải lại trang.';
+    } else {
+        $newName = trim((string) ($_POST['full_name'] ?? ''));
+        $newPhone = trim((string) ($_POST['phone'] ?? ''));
+        $newCareNotes = trim((string) ($_POST['care_notes'] ?? ''));
+        if ($newName === '' || mb_strlen($newName) > 100) {
+            $profileError = 'Vui lòng nhập họ tên hợp lệ (tối đa 100 ký tự).';
+        } elseif (!preg_match('/^0\d{9,10}$/', $newPhone)) {
+            $profileError = 'Số điện thoại không hợp lệ (bắt đầu bằng 0, 10–11 số).';
+        } elseif (mb_strlen($newCareNotes) > 1000) {
+            $profileError = 'Ghi chú chăm sóc tối đa 1000 ký tự.';
+        } else {
+            $pdo->prepare("UPDATE customers SET full_name = ?, phone = ?, care_notes = ? WHERE id = ?")
+                ->execute([$newName, $newPhone, $newCareNotes ?: null, $customerId]);
+            $_SESSION['customer_name'] = $newName;
+            $customer['full_name'] = $newName;
+            $customer['phone'] = $newPhone;
+            $customer['care_notes'] = $newCareNotes;
+            $profileSuccess = 'Đã cập nhật thông tin hồ sơ.';
+        }
+    }
+}
+
+$stmt = $pdo->prepare("SELECT a.*, s.name AS service_name, st.full_name AS staff_name FROM appointments a
     JOIN services s ON s.id = a.service_id
+    LEFT JOIN staff st ON st.id = a.staff_id
     WHERE a.customer_id = ? AND a.appointment_date >= CURDATE() AND a.status != 'cancelled'
-    ORDER BY a.appointment_date, a.appointment_time LIMIT 3");
-$stmt->execute([currentCustomerId()]);
+    ORDER BY a.appointment_date, a.appointment_time LIMIT 4");
+$stmt->execute([$customerId]);
 $upcoming = $stmt->fetchAll();
 
 // Thông báo email gần nhất
@@ -20,14 +52,28 @@ try {
     $stmt = $pdo->prepare("SELECT id, subject, type, created_at FROM email_logs
         WHERE customer_id = ? OR to_email = ?
         ORDER BY created_at DESC, id DESC LIMIT 3");
-    $stmt->execute([currentCustomerId(), $customer['email']]);
+    $stmt->execute([$customerId, $customer['email']]);
     $recentMails = $stmt->fetchAll();
 
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM email_logs WHERE customer_id = ? OR to_email = ?");
-    $stmt->execute([currentCustomerId(), $customer['email']]);
+    $stmt->execute([$customerId, $customer['email']]);
     $mailCount = (int) $stmt->fetchColumn();
 } catch (PDOException $e) {
     error_log('dashboard mails: ' . $e->getMessage());
+}
+
+$activePackages = [];
+try {
+    $pStmt = $pdo->prepare("SELECT cp.*, sp.name AS package_name, sp.service_id, s.name AS service_name
+        FROM customer_packages cp
+        JOIN service_packages sp ON sp.id = cp.package_id
+        JOIN services s ON s.id = sp.service_id
+        WHERE cp.customer_id = ? AND cp.status = 'active' AND cp.remaining_sessions > 0
+        ORDER BY cp.payment_status = 'paid' DESC, cp.id DESC");
+    $pStmt->execute([$customerId]);
+    $activePackages = $pStmt->fetchAll();
+} catch (PDOException $e) {
+    error_log('dashboard packages: ' . $e->getMessage());
 }
 
 $pageTitle = 'Tài khoản của tôi';
@@ -35,21 +81,38 @@ require_once __DIR__ . '/../includes/header.php';
 renderPageHero('Xin chào, ' . $customer['full_name'], 'Hồ sơ, lịch sắp tới, và lối tắt vào Maison.', 'hero_inner');
 ?>
 <div class="container pad-page">
+    <?php if (($_GET['msg'] ?? '') === 'registered'): ?>
+        <div class="alert alert-success">Đăng ký thành công! Chào mừng bạn đến với Lotus Spa.</div>
+    <?php endif; ?>
     <div class="dashboard-grid">
         <div class="card">
             <p class="eyebrow">Profile</p>
             <h3>Hồ sơ</h3>
-            <div style="display:flex; align-items:center; gap:20px; margin-bottom:24px; padding-bottom:24px; border-bottom:1px solid #e8dfd0;">
-                <img src="<?= clean(getCustomerAvatarUrl($customer)) ?>" alt="<?= clean($customer['full_name']) ?>" style="width:80px; height:80px; border-radius:50%; object-fit:cover; border:2px solid #c9a961;">
+            <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--line);">
+                <img src="<?= clean(getCustomerAvatarUrl($customer)) ?>" alt="<?= clean($customer['full_name']) ?>" class="avatar" style="width:72px; height:72px; border:2px solid var(--primary-soft);">
                 <div>
                     <h4 style="margin:0 0 4px 0; font-size:18px;"><?= clean($customer['full_name']) ?></h4>
-                    <a href="<?= SITE_URL ?>/khachhang/sua-avatar.php" style="color:#c9a961; font-size:14px; text-decoration:none;">Thay đổi avatar →</a>
+                    <a href="<?= SITE_URL ?>/khachhang/sua-avatar.php" style="color:var(--primary); font-size:14px; font-weight:600;">Thay đổi avatar →</a>
                 </div>
             </div>
+            <?php if ($profileError): ?><div class="alert alert-error"><?= clean($profileError) ?></div><?php endif; ?>
+            <?php if ($profileSuccess): ?><div class="alert alert-success"><?= clean($profileSuccess) ?></div><?php endif; ?>
             <p><strong>Email:</strong> <?= clean($customer['email']) ?></p>
-            <p><strong>Điện thoại:</strong> <?= clean($customer['phone']) ?></p>
-            <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold">Đặt lịch mới</a>
-            <a href="<?= SITE_URL ?>/khachhang/dangxuat.php" class="btn-secondary" style="margin-left:8px">Đăng xuất</a>
+            <form method="post" style="margin-bottom:20px">
+                <input type="hidden" name="csrf" value="<?= clean(csrfToken()) ?>">
+                <input type="hidden" name="update_profile" value="1">
+                <label>Họ và tên</label>
+                <input type="text" name="full_name" required maxlength="100" value="<?= clean($customer['full_name']) ?>">
+                <label>Số điện thoại</label>
+                <input type="tel" name="phone" required pattern="0[0-9]{9,10}" maxlength="11" value="<?= clean($customer['phone'] ?? '') ?>">
+                <label>Lưu ý chăm sóc (loại da, dị ứng, lực tay...)</label>
+                <textarea name="care_notes" rows="2" maxlength="1000" placeholder="VD: Da nhạy cảm, thích lực tay nhẹ..."><?= clean($customer['care_notes'] ?? '') ?></textarea>
+                <button type="submit" class="btn-secondary" style="margin-top:14px;width:100%">Lưu hồ sơ</button>
+            </form>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold">Đặt lịch mới</a>
+                <a href="<?= SITE_URL ?>/khachhang/dangxuat.php" class="btn-secondary">Đăng xuất</a>
+            </div>
         </div>
 
         <div class="card">
@@ -63,12 +126,13 @@ renderPageHero('Xin chào, ' . $customer['full_name'], 'Hồ sơ, lịch sắp t
                     <li>
                         <strong><?= clean($a['service_name']) ?></strong><br>
                         <?= date('d/m/Y', strtotime($a['appointment_date'])) ?> · <?= substr($a['appointment_time'],0,5) ?>
-                        <span class="badge badge-<?= $a['status'] ?>"><?= statusLabel($a['status']) ?></span>
+                        <?= $a['staff_name'] ? ' · ' . clean($a['staff_name']) : '' ?>
+                        <span class="badge badge-<?= clean($a['status']) ?>"><?= statusLabel($a['status']) ?></span>
                     </li>
                 <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
-            <a href="<?= SITE_URL ?>/khachhang/lichhen.php">Tất cả lịch hẹn →</a>
+            <a href="<?= SITE_URL ?>/khachhang/lichhen.php">Quản lý / đổi / hủy lịch →</a>
         </div>
 
         <div class="card">
@@ -90,12 +154,29 @@ renderPageHero('Xin chào, ' . $customer['full_name'], 'Hồ sơ, lịch sắp t
         </div>
 
         <div class="card">
-            <p class="eyebrow">Explore</p>
-            <h3>Khám phá thêm</h3>
-            <p><a href="<?= pageUrl('dichvu/goi.php') ?>">Gói liệu trình Signature</a></p>
-            <p><a href="<?= pageUrl('khampha/thanhvien.php') ?>">Thành viên Lotus Gold</a></p>
-            <p><a href="<?= pageUrl('khampha/quatang.php') ?>">Gửi thẻ quà</a></p>
-            <p><a href="<?= pageUrl('nhatky/') ?>">Nhật ký sắc đẹp</a></p>
+            <p class="eyebrow">Gói liệu trình</p>
+            <h3>Gói của tôi</h3>
+            <?php if (!$activePackages): ?>
+                <p>Bạn chưa đăng ký gói liệu trình nhiều buổi nào.</p>
+            <?php else: ?>
+                <ul class="appointment-list">
+                <?php foreach ($activePackages as $ap): ?>
+                    <li>
+                        <strong><?= clean($ap['package_name']) ?></strong>
+                        <span class="muted">· <?= clean($ap['service_name']) ?></span><br>
+                        Còn <strong><?= (int) $ap['remaining_sessions'] ?>/<?= (int) $ap['total_sessions'] ?></strong> buổi
+                        <?php if (!empty($ap['expires_at'])): ?>
+                            · <span class="muted">HSD: <?= date('d/m/Y', strtotime($ap['expires_at'])) ?></span>
+                        <?php endif; ?>
+                        · <span class="badge badge-<?= $ap['payment_status'] === 'paid' ? 'paid' : 'unpaid' ?>"><?= $ap['payment_status'] === 'paid' ? 'Đã kích hoạt' : 'Chờ kích hoạt' ?></span>
+                        <?php if ($ap['payment_status'] === 'paid' && (empty($ap['expires_at']) || $ap['expires_at'] >= date('Y-m-d'))): ?>
+                            <br><a href="<?= pageUrl('dat-lich.php?service_id=' . (int) $ap['service_id'] . '&amp;package_id=' . (int) $ap['id']) ?>" style="font-size:13px">Đặt lịch bằng gói →</a>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+            <a href="<?= pageUrl('dichvu/goi.php') ?>">Xem các gói liệu trình →</a>
         </div>
     </div>
 </div>

@@ -6,11 +6,11 @@ $pageDesc = 'Lotus Spa — 123 Đường Hoa Sen, Quận 1. Hotline 1900 1234.';
 $ok = false;
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $name = clean($_POST['full_name'] ?? '');
-    $email = clean($_POST['email'] ?? '');
-    $phone = clean($_POST['phone'] ?? '');
-    $subject = clean($_POST['subject'] ?? 'Liên hệ từ website');
-    $message = trim($_POST['message'] ?? '');
+    $name = trim((string) ($_POST['full_name'] ?? ''));
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $subject = trim((string) ($_POST['subject'] ?? 'Liên hệ từ website'));
+    $message = trim((string) ($_POST['message'] ?? ''));
     if (!$name || !$email || !$message) {
         $error = 'Vui lòng điền họ tên, email và nội dung.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -34,14 +34,13 @@ renderPageHero('Liên hệ concierge', 'Đặt câu hỏi, hẹn xem Maison, ho�
         <p class="eyebrow">Maison</p>
         <h2>Ghé, gọi, hoặc viết.</h2>
         <div class="info-list">
-            <p><strong>Địa chỉ</strong>123 Đường Hoa Sen, Quận 1, TP. Hồ Chí Minh</p>
-            <p><strong>Hotline</strong>1900 1234</p>
-            <p><strong>Email</strong>cskh@spa.vn</p>
-            <p><strong>Giờ mở cửa</strong>08:00 — 21:00, tất cả các ngày kể cả lễ</p>
+            <p><strong>Địa chỉ</strong><?= clean(SPA_PUBLIC_CONTACT['address']) ?></p>
+            <p><strong>Hotline</strong><?= clean(SPA_PUBLIC_CONTACT['phone']) ?></p>
+            <p><strong>Email</strong><?= clean(SPA_PUBLIC_CONTACT['email']) ?></p>
         </div>
         <table class="hours-table">
-            <tr><td>Thứ 2 — Thứ 6</td><td>08:00 — 21:00</td></tr>
-            <tr><td>Thứ 7 — Chủ nhật</td><td>09:00 — 21:00</td></tr>
+            <tr><td>Thứ 2 — Thứ 6</td><td><?= clean(SPA_PUBLIC_CONTACT['weekday_hours']) ?></td></tr>
+            <tr><td>Thứ 7 — Chủ nhật</td><td><?= clean(SPA_PUBLIC_CONTACT['weekend_hours']) ?></td></tr>
             <tr><td>Walk-in</td><td>Chỉ nhận nếu còn giường</td></tr>
         </table>
         <iframe class="map-embed" title="Bản đồ Lotus Spa" src="https://maps.google.com/maps?q=Ho%20Chi%20Minh%20District%201&t=&z=14&ie=UTF8&iwloc=&output=embed" loading="lazy"></iframe>
@@ -50,7 +49,7 @@ renderPageHero('Liên hệ concierge', 'Đặt câu hỏi, hẹn xem Maison, ho�
         <?php if ($ok): ?>
             <div class="alert alert-success">Đã nhận lời nhắn. Concierge phản hồi trong giờ mở cửa.</div>
         <?php else: ?>
-            <?php if ($error): ?><div class="alert alert-error"><?= $error ?></div><?php endif; ?>
+            <?php if ($error): ?><div class="alert alert-error"><?= clean($error) ?></div><?php endif; ?>
             <form method="post" class="contact-form">
                 <p class="eyebrow">Write</p>
                 <h2>Gửi lời nhắn</h2>

@@ -2,14 +2,14 @@
 <footer class="site-footer">
     <div class="container footer-grid">
         <div class="footer-brand">
-            <a href="<?= SITE_URL ?>/index.php" class="logo" style="color:#f7f2e9">
-                <span class="logo-mark">✦</span>
+            <a href="<?= SITE_URL ?>/index.php" class="logo">
+                <span class="logo-mark">✿</span>
                 <span class="logo-text">
-                    <small>Maison de Beauté</small>
                     <strong>LOTUS SPA</strong>
+                    <small>Chăm sóc &amp; Thư giãn</small>
                 </span>
             </a>
-            <p>Không gian trị liệu im lặng giữa Sài Gòn. Sen, đá nóng Himalaya, vàng 24K và những nghi thức được soạn riêng cho từng làn da.</p>
+            <p>Không gian chăm sóc da, massage thư giãn và phục hồi cơ thể nhẹ nhàng giữa trung tâm Quận 1.</p>
             <form class="newsletter" action="<?= pageUrl('bantin.php') ?>" method="post">
                 <input type="email" name="email" required placeholder="Email nhận nhật ký theo mùa">
                 <button type="submit">Gửi</button>
@@ -33,10 +33,10 @@
             <a href="<?= pageUrl('lienhe.php') ?>">Liên hệ concierge</a>
         </div>
         <div>
-            <h4>Maison</h4>
+            <h4>Liên hệ</h4>
             <p>123 Đường Hoa Sen, Quận 1<br>TP. Hồ Chí Minh</p>
             <p>1900 1234 · cskh@spa.vn</p>
-            <p>08:00 — 21:00<br>Mở cửa cả tuần, kể cả lễ</p>
+            <p>08:00 — 21:00<br>Mở cửa cả tuần</p>
         </div>
     </div>
     <div class="container footer-bottom">
@@ -46,10 +46,10 @@
 </footer>
 
 <div id="chat-widget">
-    <button id="chat-toggle-btn" aria-label="Mở chat hỗ trợ">✦</button>
+    <button id="chat-toggle-btn" aria-label="Mở chat hỗ trợ">💬</button>
     <div id="chat-box" class="hidden">
         <div class="chat-header">
-            <span>Concierge AI — <?= SITE_NAME ?></span>
+            <span>Tư vấn viên AI — <?= SITE_NAME ?></span>
             <button id="chat-close-btn" type="button">&times;</button>
         </div>
         <div id="chat-messages"></div>
@@ -66,7 +66,7 @@
 </div>
 
 <script>window.SITE_URL_JS = "<?= SITE_URL ?>";</script>
-<script src="<?= SITE_URL ?>/assets/js/chatbot.js"></script>
-<script src="<?= SITE_URL ?>/assets/js/main.js"></script>
+<script src="<?= SITE_URL ?>/assets/js/chatbot.js?v=<?= filemtime(BASE_PATH . '/assets/js/chatbot.js') ?>"></script>
+<script src="<?= SITE_URL ?>/assets/js/main.js?v=<?= filemtime(BASE_PATH . '/assets/js/main.js') ?>"></script>
 </body>
 </html>

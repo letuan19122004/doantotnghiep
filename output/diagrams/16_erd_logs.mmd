@@ -1,0 +1,32 @@
+erDiagram
+    customers {
+        string id PK
+        string email
+        string status
+    }
+    chat_logs {
+        string id PK
+        string customer_id FK
+        string session_id
+        string sender
+        string message
+    }
+    email_logs {
+        string id PK
+        string customer_id
+        string to_email
+        string subject
+        string status
+    }
+    contact_messages {
+        string id PK
+        string full_name
+        string email
+        string message
+    }
+    subscribers {
+        string id PK
+        string email__UNIQUE
+    }
+    customers ||--o{ chat_logs : "1 : N"
+    customers ||..o{ email_logs : "logic"

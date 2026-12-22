@@ -1,11 +1,4 @@
 <?php
-/**
- * Gửi email nhắc lịch cho các cuộc hẹn diễn ra trong 24 giờ tới.
- *
- * Chạy tay:   php cron/send_reminders.php
- * Cron Linux: 0 * * * * php /path/to/spa-booking/cron/send_reminders.php
- * Windows:    Task Scheduler → C:\xampp\php\php.exe C:\xampp\htdocs\spa-booking\cron\send_reminders.php
- */
 require_once __DIR__ . '/../config/config.php';
 
 $stmt = $pdo->query("SELECT a.id, a.appointment_date, a.appointment_time, a.customer_id,

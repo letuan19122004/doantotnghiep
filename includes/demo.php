@@ -84,14 +84,14 @@ function deleteDemoScenario(PDO $pdo, array $customer): array {
     $lock->execute([$customerId, $customer['email'], DEMO_CUSTOMER_MARKER]);
     $avatar = $lock->fetchColumn();
     $files = [];
-    if (is_string($avatar) && preg_match('/^avatar_' . $customerId . '_[0-9]+\.[a-z0-9]+$/iD', $avatar)) {
+    if (is_string($avatar) && preg_match('/^avatar_' . $customerId . '_[0-9]+(?:_[0-9a-f]+)?\.[a-z0-9]+$/iD', $avatar)) {
         $files[] = BASE_PATH . '/uploads/avatars/' . $avatar;
     }
     $stmt = $pdo->prepare("SELECT r.id, i.image_path FROM service_reviews r
         JOIN review_images i ON i.review_id = r.id WHERE r.customer_id = ?");
     $stmt->execute([$customerId]);
     foreach ($stmt->fetchAll() as $row) {
-        if (preg_match('/^review_' . (int) $row['id'] . '_[0-9]+_[0-9]+\.(jpg|jpeg|png|webp)$/iD', $row['image_path'])) {
+        if (preg_match('/^review_' . (int) $row['id'] . '_[0-9]+_[0-9]+(?:_[0-9a-f]+)?\.(jpg|jpeg|png|webp)$/iD', $row['image_path'])) {
             $files[] = BASE_PATH . '/uploads/reviews/' . $row['image_path'];
         }
     }

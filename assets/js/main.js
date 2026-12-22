@@ -43,9 +43,12 @@
                 lightbox.classList.add('open');
             });
         });
-        document.getElementById('lightbox-close').addEventListener('click', function () {
-            lightbox.classList.remove('open');
-        });
+        const lightboxClose = document.getElementById('lightbox-close');
+        if (lightboxClose) {
+            lightboxClose.addEventListener('click', function () {
+                lightbox.classList.remove('open');
+            });
+        }
         lightbox.addEventListener('click', function (e) {
             if (e.target === lightbox) lightbox.classList.remove('open');
         });

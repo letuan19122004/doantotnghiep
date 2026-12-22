@@ -2,13 +2,14 @@
 .env
 .env.*
 !.env.example
+/config/secrets.php
 
 # User generated content and runtime data
 /uploads/*
 !/uploads/.gitkeep
+!/uploads/.htaccess
 /storage/mail/*
 !/storage/mail/.gitkeep
 
 # Local diagnostics and generated reports
-/test-gemini.php
 /Bao-cao-tot-nghiep-Lotus-Spa*.docx

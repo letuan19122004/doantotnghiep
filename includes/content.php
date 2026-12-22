@@ -3,6 +3,14 @@
  * Nội dung tĩnh cho giao diện public (hình ảnh, gói liệu trình, nhật ký...)
  */
 
+const SPA_PUBLIC_CONTACT = [
+    'address' => '123 Đường Hoa Sen, Quận 1, TP. Hồ Chí Minh',
+    'phone' => '1900 1234',
+    'email' => 'cskh@spa.vn',
+    'weekday_hours' => '08:00 — 21:00',
+    'weekend_hours' => '09:00 — 21:00',
+];
+
 const SPA_IMG = [
     'hero'        => 'https://images.unsplash.com/photo-1540555700478-4be289fbecef',
     'hero_inner'  => 'https://images.unsplash.com/photo-1600334089648-b0d9d3028eb2',
@@ -31,34 +39,6 @@ const SPA_IMG = [
     'gallery8'    => 'https://images.unsplash.com/photo-1507652313519-d4e9174996dd',
     'gallery9'    => 'https://images.unsplash.com/photo-1560750588-73207b1ef5b8',
     'booking'     => 'https://images.unsplash.com/photo-1596178065887-1198b6148b7b',
-];
-
-const SPA_PACKAGES = [
-    [
-        'name'  => 'Ritual Signature',
-        'tag'   => '90 phút',
-        'price' => 890000,
-        'desc'  => 'Nghi thức chào đón, massage hương liệu và chăm sóc da cơ bản — dành cho lần đầu ghé Maison.',
-        'items' => ['Trà sen & khăn ấm', 'Massage toàn thân 60’', 'Chăm sóc da 30’', 'Không gian riêng tư', 'Dessert nhẹ'],
-        'image' => 'ritual',
-    ],
-    [
-        'name'  => 'Lotus Gold',
-        'tag'   => '150 phút',
-        'price' => 1890000,
-        'desc'  => 'Liệu trình vàng 24K kết hợp hot stone và wrap tảo biển, phục hồi làn da sau nắng, stress, mất ngủ.',
-        'items' => ['Thảo mộc ngâm chân', 'Hot stone 75’', 'Gold facial 45’', 'Body wrap tảo biển', 'Dessert nhẹ'],
-        'image' => 'gold',
-        'featured' => true,
-    ],
-    [
-        'name'  => 'Private Couple',
-        'tag'   => '120 phút',
-        'price' => 2590000,
-        'desc'  => 'Phòng đôi, bồn thảo dược, massage đồng điệu — dành tặng người thương hoặc kỷ niệm đặc biệt.',
-        'items' => ['Phòng couple riêng', 'Bồn thảo dược', 'Massage 90’ đồng hành', 'Sâm panh không cồn', 'Hoa tươi'],
-        'image' => 'couple',
-    ],
 ];
 
 const SPA_MEMBERSHIP = [

@@ -6,7 +6,9 @@ $pageTitle = 'Nhật ký email';
 require_once __DIR__ . '/includes/admin_layout_top.php';
 
 $types = [
+    'auth_otp'              => 'Mã xác thực OTP',
     'booking_created'       => 'Xác nhận đặt lịch',
+    'appointment_rescheduled' => 'Đổi lịch hẹn',
     'payment_success'       => 'Thanh toán thành công',
     'payment_failed'        => 'Thanh toán thất bại',
     'appointment_cancelled' => 'Huỷ lịch hẹn',
@@ -18,18 +20,26 @@ $filterType = clean($_GET['type'] ?? '');
 $search = clean($_GET['q'] ?? '');
 $viewId = (int) ($_GET['view'] ?? 0);
 
-$sql = "SELECT id, customer_id, to_email, subject, type, status, created_at FROM email_logs WHERE 1=1";
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$perPage = 25;
+$where = ' WHERE 1=1';
 $params = [];
 if ($filterType !== '') {
-    $sql .= " AND type = ?";
+    $where .= " AND type = ?";
     $params[] = $filterType;
 }
 if ($search !== '') {
-    $sql .= " AND (to_email LIKE ? OR subject LIKE ?)";
+    $where .= " AND (to_email LIKE ? OR subject LIKE ?)";
     $params[] = "%$search%";
     $params[] = "%$search%";
 }
-$sql .= " ORDER BY created_at DESC, id DESC LIMIT 200";
+$countStmt = $pdo->prepare("SELECT COUNT(*) FROM email_logs $where");
+$countStmt->execute($params);
+$totalPages = max(1, (int) ceil((int) $countStmt->fetchColumn() / $perPage));
+$page = min($page, $totalPages);
+$offset = ($page - 1) * $perPage;
+
+$sql = "SELECT id, customer_id, to_email, subject, type, status, created_at FROM email_logs $where ORDER BY created_at DESC, id DESC LIMIT $perPage OFFSET $offset";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $logs = $stmt->fetchAll();
@@ -75,7 +85,7 @@ if ($viewId) {
     <p><strong>Đến:</strong> <?= clean($viewMail['to_email']) ?> ·
        <strong>Tiêu đề:</strong> <?= clean($viewMail['subject']) ?> ·
        <strong>Lúc:</strong> <?= date('d/m/Y H:i:s', strtotime($viewMail['created_at'])) ?></p>
-    <iframe style="width:100%;min-height:560px;border:1px solid #ddd;background:#f7f2e9"
+    <iframe style="width:100%;min-height:540px;border:1px solid #dde6e3;border-radius:8px;background:#ffffff" sandbox=""
         srcdoc="<?= htmlspecialchars($viewMail['body_html'], ENT_QUOTES, 'UTF-8') ?>" title="Nội dung email"></iframe>
     <p><a href="<?= SITE_URL ?>/admin/email_logs.php" class="btn-small">← Về danh sách</a></p>
 <?php endif; ?>
@@ -98,5 +108,6 @@ if ($viewId) {
     <?php if (!$logs): ?><tr><td colspan="7">Không có email nào khớp bộ lọc.</td></tr><?php endif; ?>
     </tbody>
 </table>
+<?= renderPagination($page, $totalPages, ['type' => $filterType, 'q' => $search]) ?>
 
 <?php require_once __DIR__ . '/includes/admin_layout_bottom.php'; ?>

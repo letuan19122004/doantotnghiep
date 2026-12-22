@@ -1,9 +1,9 @@
 # Lotus Spa – Website đặt lịch hẹn spa tích hợp AI hỗ trợ khách hàng
 
 Website đặt lịch spa hoàn chỉnh bằng **PHP thuần + MySQL**, có:
-- Trang public: trang chủ, dịch vụ, đặt lịch online (chọn dịch vụ → nhân viên → ngày → khung giờ trống)
-- Tài khoản khách hàng: đăng ký, đăng nhập, xem/hủy lịch hẹn
-- **Chatbot AI hỗ trợ khách hàng dùng Claude API** (widget chat nổi ở mọi trang)
+- Trang public: trang chủ, dịch vụ, đánh giá dịch vụ, đặt lịch online (chọn dịch vụ → nhân viên → ngày → khung giờ trống)
+- Tài khoản khách hàng: đăng ký, đăng nhập (OTP email & Google OAuth), xem/hủy lịch hẹn
+- **Chatbot Lotus Spa** trả lời từ dữ liệu dịch vụ, lịch trống và các trang của website (widget chat nổi ở mọi trang)
 - Thanh toán online qua **VNPay** (sandbox sẵn sàng, chỉ cần đổi thông tin merchant)
 - Trang quản trị (admin): dashboard thống kê, quản lý lịch hẹn / dịch vụ / nhân viên / khách hàng
 - Cron job gửi email nhắc lịch hẹn tự động trước 24 giờ
@@ -43,8 +43,6 @@ $DB_PASS = 'mat_khau_cua_ban';
 ### Bước 3 — Cấu hình chung
 Sửa file `config/config.php`:
 - `SITE_URL`: đổi thành domain thật (ví dụ `https://spacuaban.com`), **không có dấu `/` ở cuối**
-- `ANTHROPIC_API_KEY`: lấy tại https://console.anthropic.com/settings/keys — dùng cho chatbot AI
-  - Khuyến nghị: đặt qua biến môi trường server thay vì hard-code trong file, ví dụ trong `.htaccess` hoặc cấu hình PHP-FPM: `SetEnv ANTHROPIC_API_KEY sk-ant-xxxx`
 - Thông tin SMTP (email) và VNPay (thanh toán) — xem chi tiết bên dưới
 
 ### Bước 4 — Đăng nhập admin lần đầu
@@ -60,8 +58,6 @@ UPDATE admins SET email = 'ban@gmail.com' WHERE username = 'admin';
 UPDATE admins SET password = '$2y$10$HASH_MOI_CUA_BAN' WHERE username = 'admin';
 ```
 Tạo hash mới bằng PHP: `php -r "echo password_hash('mat_khau_moi', PASSWORD_DEFAULT);"`
-
-> Nếu cột `email` chưa có (DB cài từ bản schema cũ), chạy `database/admin_email.sql` một lần.
 
 ---
 
@@ -117,15 +113,14 @@ spa-booking/
 ## 6. Bảo mật trước khi lên production
 
 - [ ] Đổi mật khẩu admin mặc định
-- [ ] Đặt `ANTHROPIC_API_KEY`, `VNPAY_HASH_SECRET`, `SMTP_PASS` qua biến môi trường, không commit lên Git public
+- [ ] Đặt `VNPAY_HASH_SECRET`, `SMTP_PASS`, `GOOGLE_CLIENT_SECRET` trong `config/secrets.php` hoặc biến môi trường, không commit lên Git public
 - [ ] Bật HTTPS cho toàn bộ site (bắt buộc với VNPay production)
 - [ ] Giới hạn quyền ghi thư mục `uploads/` (chỉ cho phép ảnh, giới hạn dung lượng)
-- [ ] Cân nhắc thêm giới hạn tần suất gọi API chat (rate limiting) để tránh lạm dụng chi phí Claude API
+- [ ] Cân nhắc thêm giới hạn tần suất gọi API chat
 
 ## 7. Những gì có thể mở rộng thêm
 
-- Đăng nhập qua Google/Facebook
-- Đánh giá/review dịch vụ sau khi hoàn thành
+- Đăng nhập qua Facebook
 - Chương trình tích điểm/khuyến mãi
 - Thông báo qua SMS (tích hợp eSMS, Twilio...)
 - Multi-location (nhiều chi nhánh spa)

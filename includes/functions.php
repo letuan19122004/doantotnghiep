@@ -33,9 +33,38 @@ function requireAdminLogin() {
     }
 }
 
+function csrfToken(): string {
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verifyCsrf(?string $token): bool {
+    return is_string($token) && !empty($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+}
+
+function safeRedirectUrl(?string $url, string $fallback): string {
+    $url = trim((string) $url);
+    if ($url === '') {
+        return $fallback;
+    }
+    if (str_starts_with($url, SITE_URL)) {
+        return $url;
+    }
+    if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+        $basePath = rtrim((string) parse_url(SITE_URL, PHP_URL_PATH), '/');
+        if ($basePath !== '' && str_starts_with($url, $basePath . '/')) {
+            return $url;
+        }
+        return SITE_URL . $url;
+    }
+    return $fallback;
+}
+
 function currentCustomerId() {
+    global $pdo;
     if (isDemoCustomerSession()) {
-        global $pdo;
         static $demoCustomerId;
         if ($demoCustomerId === null) {
             $stmt = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND email = ? AND password = ? AND status = 'active'");
@@ -44,7 +73,25 @@ function currentCustomerId() {
         }
         return $demoCustomerId === false ? null : $demoCustomerId;
     }
-    return $_SESSION['customer_id'] ?? null;
+    $sessionId = $_SESSION['customer_id'] ?? null;
+    if (!$sessionId) {
+        return null;
+    }
+    static $verifiedId = null;
+    static $checkedFor = null;
+    if ($checkedFor !== (int) $sessionId) {
+        $checkedFor = (int) $sessionId;
+        $stmt = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND status = 'active'");
+        $stmt->execute([$checkedFor]);
+        $row = $stmt->fetchColumn();
+        if ($row === false) {
+            unset($_SESSION['customer_id'], $_SESSION['customer_name']);
+            $verifiedId = null;
+        } else {
+            $verifiedId = (int) $row;
+        }
+    }
+    return $verifiedId;
 }
 
 const DEMO_CUSTOMER_MARKER = '!lotus-demo-customer-v1';
@@ -137,6 +184,11 @@ function getAvailableSlots(PDO $pdo, $staffId, $date, $durationMinutes, $exclude
     if (!parseAppointmentDate($date) || $date < date('Y-m-d') || $durationMinutes <= 0) {
         return [];
     }
+    $stmt = $pdo->prepare("SELECT status FROM staff WHERE id = ?");
+    $stmt->execute([$staffId]);
+    if ($stmt->fetchColumn() !== 'active') {
+        return [];
+    }
     $weekday = (int) date('w', strtotime($date));
 
     $stmt = $pdo->prepare("SELECT start_time, end_time FROM staff_schedule WHERE staff_id = ? AND weekday = ?");
@@ -153,15 +205,31 @@ function getAvailableSlots(PDO $pdo, $staffId, $date, $durationMinutes, $exclude
 
     $bookedRanges = [];
     foreach ($booked as $b) {
-        $start = strtotime($b['appointment_time']);
+        $start = strtotime($date . ' ' . $b['appointment_time']);
         $end = $start + $b['duration_minutes'] * 60;
         $bookedRanges[] = [$start, $end];
     }
 
+    // Kiểm tra ngày nghỉ lễ / nghỉ phép đột xuất của nhân viên hoặc toàn spa
+    $offStmt = $pdo->prepare("SELECT start_time, end_time FROM staff_time_off
+        WHERE off_date = ? AND (staff_id IS NULL OR staff_id = ?)");
+    $offStmt->execute([$date, $staffId]);
+    $timeOffs = $offStmt->fetchAll();
+    foreach ($timeOffs as $off) {
+        if ($off['start_time'] === null || $off['end_time'] === null) {
+            return [];
+        }
+        $offStart = strtotime($date . ' ' . $off['start_time']);
+        $offEnd = strtotime($date . ' ' . $off['end_time']);
+        if ($offStart < $offEnd) {
+            $bookedRanges[] = [$offStart, $offEnd];
+        }
+    }
+
     $slots = [];
     foreach ($schedules as $sch) {
-        $cursor = strtotime($sch['start_time']);
-        $endOfShift = strtotime($sch['end_time']);
+        $cursor = strtotime($date . ' ' . $sch['start_time']);
+        $endOfShift = strtotime($date . ' ' . $sch['end_time']);
 
         while ($cursor + $durationMinutes * 60 <= $endOfShift) {
             $slotEnd = $cursor + $durationMinutes * 60;
@@ -183,6 +251,198 @@ function getAvailableSlots(PDO $pdo, $staffId, $date, $durationMinutes, $exclude
     }
     sort($slots);
     return array_values(array_unique($slots));
+}
+
+function getEligibleStaffForService(PDO $pdo, int $serviceId): array {
+    $stmt = $pdo->prepare("SELECT st.id, st.full_name FROM staff st
+        JOIN staff_services ss ON ss.staff_id = st.id
+        WHERE ss.service_id = ? AND st.status = 'active'
+        ORDER BY st.id");
+    $stmt->execute([$serviceId]);
+    return $stmt->fetchAll();
+}
+
+function getAggregatedAvailableSlots(PDO $pdo, int $serviceId, string $date, int $durationMinutes): array {
+    $staffList = getEligibleStaffForService($pdo, $serviceId);
+    $slotMap = [];
+    foreach ($staffList as $st) {
+        $slots = getAvailableSlots($pdo, (int) $st['id'], $date, $durationMinutes);
+        foreach ($slots as $slot) {
+            $slotMap[$slot][] = (int) $st['id'];
+        }
+    }
+    ksort($slotMap);
+    return $slotMap;
+}
+
+function pickBestAvailableStaff(PDO $pdo, int $serviceId, string $date, string $time, int $durationMinutes): ?array {
+    $stmt = $pdo->prepare("SELECT st.id, st.full_name FROM staff st
+        JOIN staff_services ss ON ss.staff_id = st.id
+        WHERE ss.service_id = ? AND st.status = 'active'
+        ORDER BY st.id FOR UPDATE");
+    $stmt->execute([$serviceId]);
+    $candidates = $stmt->fetchAll();
+
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM appointments
+        WHERE staff_id = ? AND appointment_date = ? AND status != 'cancelled'");
+
+    $best = null;
+    $bestLoad = PHP_INT_MAX;
+    foreach ($candidates as $st) {
+        $slots = getAvailableSlots($pdo, (int) $st['id'], $date, $durationMinutes);
+        if (!in_array($time, $slots, true)) {
+            continue;
+        }
+        $countStmt->execute([(int) $st['id'], $date]);
+        $load = (int) $countStmt->fetchColumn();
+        if ($load < $bestLoad) {
+            $bestLoad = $load;
+            $best = $st;
+        }
+    }
+    return $best;
+}
+
+function canCustomerModifyAppointment(array $appointment, int $minHours = 4): array {
+    if (!in_array($appointment['status'] ?? '', ['pending', 'confirmed'], true)) {
+        return ['allowed' => false, 'reason' => 'Chỉ có thể thay đổi lịch hẹn đang chờ xác nhận hoặc đã xác nhận.'];
+    }
+    $startTs = strtotime(($appointment['appointment_date'] ?? '') . ' ' . ($appointment['appointment_time'] ?? ''));
+    if (!$startTs || $startTs <= time()) {
+        return ['allowed' => false, 'reason' => 'Lịch hẹn đã qua thời gian thực hiện nên không thể thay đổi.'];
+    }
+    if (($startTs - time()) < $minHours * 3600) {
+        return ['allowed' => false, 'reason' => "Chỉ hỗ trợ đổi hoặc hủy trực tuyến trước giờ hẹn ít nhất {$minHours} giờ. Vui lòng gọi hotline 1900 1234."];
+    }
+    return ['allowed' => true, 'reason' => ''];
+}
+
+function isSuperAdmin(): bool {
+    return ($_SESSION['admin_role'] ?? 'staff') === 'super_admin';
+}
+
+function requireSuperAdmin(): void {
+    requireAdminLogin();
+    if (!isSuperAdmin()) {
+        http_response_code(403);
+        $pageTitle = 'Không có quyền truy cập';
+        require_once BASE_PATH . '/admin/includes/admin_layout_top.php';
+        echo '<div class="card"><h2>Không có quyền truy cập</h2><p>Chức năng này chỉ dành cho Quản trị viên (Chủ spa).</p><p><a href="' . SITE_URL . '/admin/appointments.php" class="btn-primary">Quay lại Lịch hẹn</a></p></div>';
+        require_once BASE_PATH . '/admin/includes/admin_layout_bottom.php';
+        exit;
+    }
+}
+
+function appointmentFinalPrice(array $row): float {
+    if (isset($row['final_price']) && $row['final_price'] !== null && $row['final_price'] !== '') {
+        return max(0.0, (float) $row['final_price']);
+    }
+    return max(0.0, (float) ($row['price'] ?? 0));
+}
+
+function evaluatePromoCode(PDO $pdo, string $rawCode, float $orderAmount, bool $forUpdate = false): array {
+    $code = strtoupper(trim($rawCode));
+    if ($code === '') {
+        return ['valid' => false, 'error' => 'Vui lòng nhập mã ưu đãi hoặc mã thẻ quà.'];
+    }
+    $lock = $forUpdate ? ' FOR UPDATE' : '';
+
+    // 1. Kiểm tra bảng vouchers
+    $stmt = $pdo->prepare("SELECT * FROM vouchers WHERE code = ? LIMIT 1$lock");
+    $stmt->execute([$code]);
+    if ($v = $stmt->fetch()) {
+        $today = date('Y-m-d');
+        if ($v['status'] !== 'active') {
+            return ['valid' => false, 'error' => 'Mã giảm giá này hiện đang tạm ngưng.'];
+        }
+        if ($v['start_date'] && $today < $v['start_date']) {
+            return ['valid' => false, 'error' => 'Mã giảm giá chưa đến ngày áp dụng.'];
+        }
+        if ($v['end_date'] && $today > $v['end_date']) {
+            return ['valid' => false, 'error' => 'Mã giảm giá đã hết hạn sử dụng.'];
+        }
+        if ($v['usage_limit'] !== null && (int) $v['used_count'] >= (int) $v['usage_limit']) {
+            return ['valid' => false, 'error' => 'Mã giảm giá đã hết lượt sử dụng.'];
+        }
+        if ($orderAmount < (float) $v['min_order']) {
+            return ['valid' => false, 'error' => 'Áp dụng cho dịch vụ từ ' . formatMoney($v['min_order']) . ' trở lên.'];
+        }
+        $discount = $v['discount_type'] === 'percent'
+            ? round($orderAmount * ((float) $v['discount_value'] / 100), -3)
+            : (float) $v['discount_value'];
+        if ($v['discount_type'] === 'percent' && $v['max_discount'] !== null) {
+            $discount = min($discount, (float) $v['max_discount']);
+        }
+        $discount = min($orderAmount, max(0.0, $discount));
+        return [
+            'valid'       => true,
+            'type'        => 'voucher',
+            'id'          => (int) $v['id'],
+            'code'        => $code,
+            'discount'    => $discount,
+            'final_price' => max(0.0, $orderAmount - $discount),
+            'label'       => $v['name'],
+        ];
+    }
+
+    // 2. Kiểm tra thẻ quà tặng (gift_cards)
+    $gStmt = $pdo->prepare("SELECT * FROM gift_cards WHERE code = ? LIMIT 1$lock");
+    $gStmt->execute([$code]);
+    if ($g = $gStmt->fetch()) {
+        $today = date('Y-m-d');
+        if ($g['status'] === 'pending') {
+            return ['valid' => false, 'error' => 'Thẻ quà tặng chưa được kích hoạt thanh toán.'];
+        }
+        if ($g['status'] !== 'active' || (float) $g['remaining_amount'] <= 0) {
+            return ['valid' => false, 'error' => 'Thẻ quà tặng không khả dụng hoặc đã hết số dư.'];
+        }
+        if ($g['expires_at'] && $today > $g['expires_at']) {
+            return ['valid' => false, 'error' => 'Thẻ quà tặng đã hết hạn.'];
+        }
+        $discount = min($orderAmount, (float) $g['remaining_amount']);
+        $remainingAfter = max(0.0, (float) $g['remaining_amount'] - $discount);
+        return [
+            'valid'           => true,
+            'type'            => 'gift_card',
+            'id'              => (int) $g['id'],
+            'code'            => $code,
+            'discount'        => $discount,
+            'remaining_after' => $remainingAfter,
+            'final_price'     => max(0.0, $orderAmount - $discount),
+            'label'           => 'Thẻ quà tặng (số dư ' . formatMoney($g['remaining_amount']) . ')',
+        ];
+    }
+
+    return ['valid' => false, 'error' => 'Mã giảm giá hoặc thẻ quà không tồn tại.'];
+}
+
+function consumePromoCode(PDO $pdo, array $promo): void {
+    if ($promo['type'] === 'voucher') {
+        $pdo->prepare("UPDATE vouchers SET used_count = used_count + 1 WHERE id = ?")->execute([$promo['id']]);
+        return;
+    }
+    $newRemaining = max(0.0, (float) ($promo['remaining_after'] ?? 0));
+    $newStatus = $newRemaining <= 0 ? 'used' : 'active';
+    $pdo->prepare("UPDATE gift_cards SET remaining_amount = ?, status = ? WHERE id = ?")
+        ->execute([$newRemaining, $newStatus, $promo['id']]);
+}
+
+function adminRoleLabel(string $role): string {
+    return $role === 'super_admin' ? 'Quản trị viên' : 'Nhân viên';
+}
+
+function renderPagination(int $page, int $totalPages, array $params = []): string {
+    if ($totalPages <= 1) {
+        return '';
+    }
+    $html = '<nav class="admin-pagination" aria-label="Phân trang">';
+    for ($i = 1; $i <= $totalPages; $i++) {
+        $query = http_build_query(array_merge($params, ['page' => $i]));
+        $active = $i === $page ? ' class="is-active"' : '';
+        $html .= '<a href="?' . clean($query) . '"' . $active . '>' . $i . '</a>';
+    }
+    $html .= '</nav>';
+    return $html;
 }
 
 function jsonResponse($data, $code = 200) {
@@ -244,7 +504,7 @@ function renderPageHero($title, $subtitle = '', $imageKey = 'hero_inner') {
     <section class="page-hero" style="background-image:url('<?= clean($image) ?>')">
         <div class="page-hero-veil"></div>
         <div class="container page-hero-inner">
-            <p class="eyebrow">Maison de Beauté</p>
+            <p class="eyebrow">Lotus Spa</p>
             <h1><?= clean($title) ?></h1>
             <?php if ($subtitle): ?>
                 <p class="page-hero-sub"><?= clean($subtitle) ?></p>
@@ -283,69 +543,29 @@ function getCustomerAvatarUrl($customer) {
     return generateDefaultAvatar($customer['full_name'] ?? 'User');
 }
 
-function calculateRatingDistribution($serviceId) {
-    global $pdo;
-    $stmt = $pdo->prepare("SELECT overall_rating, COUNT(*) as count FROM service_reviews WHERE service_id = ? GROUP BY overall_rating ORDER BY overall_rating DESC");
-    $stmt->execute([$serviceId]);
-    $data = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+function normalizeVietnameseText(string $text): string {
+    $text = strtr(mb_strtolower($text, 'UTF-8'), ['đ' => 'd']);
+    return preg_replace(
+        ['/[àáạảãâầấậẩẫăằắặẳẵ]/u', '/[èéẹẻẽêềếệểễ]/u', '/[ìíịỉĩ]/u',
+         '/[òóọỏõôồốộổỗơờớợởỡ]/u', '/[ùúụủũưừứựửữ]/u', '/[ỳýỵỷỹ]/u'],
+        ['a', 'e', 'i', 'o', 'u', 'y'],
+        $text
+    );
+}
 
-    $total = array_sum($data);
-    $distribution = [];
-    for ($star = 5; $star >= 1; $star--) {
-        $count = $data[$star] ?? 0;
-        $distribution[$star] = ['count' => $count, 'percentage' => $total > 0 ? round(($count / $total) * 100) : 0];
+function slugifyText(string $text, string $fallback = 'item'): string {
+    return trim(preg_replace('/[^a-z0-9]+/', '-', normalizeVietnameseText($text)), '-') ?: $fallback;
+}
+
+function recordCashPayment(PDO $pdo, int $appointmentId, float $amount): void {
+    $pdo->prepare("UPDATE payments SET status = 'failed' WHERE appointment_id = ? AND status = 'pending'")
+        ->execute([$appointmentId]);
+    if ($amount > 0) {
+        $pdo->prepare("INSERT INTO payments (appointment_id, amount, method, transaction_code, status, paid_at)
+            VALUES (?, ?, 'cash', ?, 'success', NOW())")
+            ->execute([$appointmentId, $amount, 'CASH-' . $appointmentId . '-' . date('YmdHis')]);
     }
-
-    $avgStmt = $pdo->prepare("SELECT AVG(overall_rating) as avg_rating FROM service_reviews WHERE service_id = ?");
-    $avgStmt->execute([$serviceId]);
-    $avgRating = round($avgStmt->fetchColumn(), 1);
-
-    return ['average' => $avgRating ?: 0, 'total' => $total, 'distribution' => $distribution];
-}
-
-function getServiceReviews($serviceId, $limit = 10, $offset = 0) {
-    global $pdo;
-    $stmt = $pdo->prepare("
-        SELECT sr.*, c.full_name, c.avatar,
-            (SELECT COUNT(*) FROM review_likes WHERE review_id = sr.id) as like_count,
-            (SELECT COUNT(*) FROM review_replies WHERE review_id = sr.id) as reply_count
-        FROM service_reviews sr
-        JOIN customers c ON c.id = sr.customer_id
-        WHERE sr.service_id = ?
-        ORDER BY sr.created_at DESC
-        LIMIT ? OFFSET ?
-    ");
-    $stmt->execute([$serviceId, $limit, $offset]);
-    $reviews = $stmt->fetchAll();
-
-    foreach ($reviews as &$review) {
-        $criteriaStmt = $pdo->prepare("SELECT criterion_name, rating FROM review_criteria_ratings WHERE review_id = ?");
-        $criteriaStmt->execute([$review['id']]);
-        $review['criteria'] = $criteriaStmt->fetchAll(PDO::FETCH_KEY_PAIR);
-
-        $imgStmt = $pdo->prepare("SELECT image_url FROM review_images WHERE review_id = ? ORDER BY sort_order");
-        $imgStmt->execute([$review['id']]);
-        $review['images'] = $imgStmt->fetchAll(PDO::FETCH_COLUMN);
-    }
-
-    return $reviews;
-}
-
-function getReviewCriteria() {
-    return [
-        'chat_luong_dich_vu' => 'Chất lượng dịch vụ',
-        'tay_nghe' => 'Tay nghề',
-        'thai_do_phuc_vu' => 'Thái độ phục vụ',
-        've_sinh' => 'Vệ sinh',
-        'khong_gian' => 'Không gian',
-        'gia_ca' => 'Giá cả',
-        'hieu_qua_sau_lieu_trinh' => 'Hiệu quả sau liệu trình'
-    ];
-}
-
-function isReviewVerified($customerId, $serviceId) {
-    global $pdo;
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM appointments WHERE customer_id = ? AND service_id = ? AND status = 'completed'");
-    $stmt->execute([$customerId, $serviceId]);
-    return $stmt->fetchColumn() > 0;
+    $pdo->prepare("UPDATE appointments SET payment_status = 'paid',
+        status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END
+        WHERE id = ?")->execute([$appointmentId]);
 }

@@ -8,8 +8,8 @@
 <meta name="description" content="<?= clean($pageDesc ?? 'Lotus Spa — maison de beauté tại Sài Gòn. Massage trị liệu, chăm sóc da, liệu trình vàng và không gian riêng tư.') ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?= SITE_URL ?>/assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<?= SITE_URL ?>/assets/css/style.css?v=<?= filemtime(BASE_PATH . '/assets/css/style.css') ?>">
 </head>
 <body>
 <?php if (isDemoCustomerSession()): ?>
@@ -29,10 +29,10 @@
         <div class="header-inner">
             <button class="nav-toggle" id="nav-toggle" aria-label="Mở menu"><span></span></button>
             <a href="<?= SITE_URL ?>/index.php" class="logo">
-                <span class="logo-mark">✦</span>
+                <span class="logo-mark">✿</span>
                 <span class="logo-text">
-                    <small>Maison de Beauté</small>
                     <strong>LOTUS SPA</strong>
+                    <small>Chăm sóc &amp; Thư giãn</small>
                 </span>
             </a>
             <nav class="main-nav" id="main-nav">
@@ -60,12 +60,27 @@
                     </div>
                 </div>
                 <a href="<?= pageUrl('lienhe.php') ?>" class="<?= isActiveNav('trang/lienhe.php') ?>">Liên hệ</a>
+                <div class="nav-mobile-only">
+                    <?php if (isCustomerLoggedIn()): ?>
+                        <a href="<?= SITE_URL ?>/khachhang/taikhoan.php">Tài khoản của tôi</a>
+                        <a href="<?= SITE_URL ?>/khachhang/lichhen.php">Lịch hẹn của tôi</a>
+                        <a href="<?= SITE_URL ?>/khachhang/thongbao.php">Thông báo</a>
+                        <a href="<?= SITE_URL ?>/khachhang/dangxuat.php">Đăng xuất</a>
+                    <?php else: ?>
+                        <a href="<?= SITE_URL ?>/khachhang/dangnhap.php">Đăng nhập</a>
+                        <a href="<?= SITE_URL ?>/khachhang/dangky.php">Đăng ký</a>
+                    <?php endif; ?>
+                </div>
             </nav>
             <div class="header-actions">
-                <?php if (isCustomerLoggedIn()):
-                    $stmt = $pdo->prepare("SELECT * FROM customers WHERE id = ?");
+                <?php
+                $loggedCustomer = null;
+                if (isCustomerLoggedIn()) {
+                    $stmt = $pdo->prepare("SELECT * FROM customers WHERE id = ? AND status = 'active'");
                     $stmt->execute([currentCustomerId()]);
-                    $loggedCustomer = $stmt->fetch();
+                    $loggedCustomer = $stmt->fetch() ?: null;
+                }
+                if ($loggedCustomer):
                 ?>
                     <a class="hide-sm" href="<?= SITE_URL ?>/khachhang/thongbao.php" title="Thông báo">Thông báo</a>
                     <a class="hide-sm user-profile-link" href="<?= SITE_URL ?>/khachhang/taikhoan.php">

@@ -1,0 +1,8 @@
+flowchart TD
+A["Đăng nhập admin, lưu admin_role"]
+B{role = super_admin?}
+C["staff: lịch, khách, giao dịch, gói, đánh giá"]
+D["super_admin: quyền staff + dịch vụ, nhân viên, voucher, báo cáo"]
+A --> B
+B -->|Không| C
+B -->|Có| D

@@ -5,18 +5,30 @@ requireCustomerLogin();
 $stmt = $pdo->prepare("SELECT * FROM customers WHERE id = ?");
 $stmt->execute([currentCustomerId()]);
 $customer = $stmt->fetch();
+if (!$customer) {
+    redirect(SITE_URL . '/khachhang/dangnhap.php');
+}
 
 $error = '';
 $success = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_FILES['avatar']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
+    if (!verifyCsrf($_POST['csrf'] ?? null)) {
+        $error = 'Phiên biểu mẫu đã hết hạn. Vui lòng tải lại trang.';
+    } elseif (isset($_FILES['avatar']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
         $file = $_FILES['avatar'];
-        $allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+        $allowedMimes = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
         $maxSize = 5 * 1024 * 1024; // 5MB
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $detectedMime = $finfo ? finfo_file($finfo, $file['tmp_name']) : '';
+        if ($finfo) finfo_close($finfo);
 
-        if (!in_array($file['type'], $allowedTypes)) {
-            $error = 'Chỉ chấp nhận file ảnh JPG, PNG hoặc WebP';
+        if (!isset($allowedMimes[$detectedMime]) || !@getimagesize($file['tmp_name'])) {
+            $error = 'Chỉ chấp nhận file ảnh JPG, PNG hoặc WebP hợp lệ';
         } elseif ($file['size'] > $maxSize) {
             $error = 'File không được vượt quá 5MB';
         } else {
@@ -33,8 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-            $filename = 'avatar_' . currentCustomerId() . '_' . time() . '.' . $extension;
+            $extension = $allowedMimes[$detectedMime];
+            $filename = 'avatar_' . currentCustomerId() . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $extension;
             $destination = $uploadDir . $filename;
 
             if (move_uploaded_file($file['tmp_name'], $destination)) {
@@ -58,16 +70,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle = 'Thay đổi avatar';
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<div class="container pad-page" style="max-width:600px; margin:60px auto;">
+<div class="container pad-page" style="max-width:560px">
     <div class="card">
-        <a href="<?= SITE_URL ?>/khachhang/taikhoan.php" style="color:#c9a961; text-decoration:none; font-size:14px; display:inline-block; margin-bottom:16px;">← Quay lại tài khoản</a>
+        <a href="<?= SITE_URL ?>/khachhang/taikhoan.php" style="color:var(--primary); font-weight:600; font-size:14px; display:inline-block; margin-bottom:16px;">← Quay lại tài khoản</a>
 
-        <p class="eyebrow">Profile</p>
+        <p class="eyebrow">Hồ sơ cá nhân</p>
         <h2>Thay đổi avatar</h2>
 
-        <div style="text-align:center; margin:32px 0;">
-            <img src="<?= clean(getCustomerAvatarUrl($customer)) ?>" alt="Avatar" style="width:150px; height:150px; border-radius:50%; object-fit:cover; border:3px solid #c9a961;">
-            <p style="margin-top:12px; color:#7a7166;">Avatar hiện tại</p>
+        <div style="text-align:center; margin:24px 0;">
+            <img src="<?= clean(getCustomerAvatarUrl($customer)) ?>" alt="Avatar" class="avatar" style="width:136px; height:136px; margin:0 auto; border:3px solid var(--primary-soft);">
+            <p class="muted" style="margin-top:10px;">Avatar hiện tại</p>
         </div>
 
         <?php if ($error): ?>
@@ -75,22 +87,20 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
         <?php if ($success): ?>
-            <div class="alert alert-success" style="background:#d4edda; color:#155724; padding:12px; border-radius:4px; margin-bottom:20px;">
-                <?= clean($success) ?>
-            </div>
+            <div class="alert alert-success"><?= clean($success) ?></div>
         <?php endif; ?>
 
         <form method="post" enctype="multipart/form-data" class="auth-form">
+            <input type="hidden" name="csrf" value="<?= clean(csrfToken()) ?>">
             <label>Chọn ảnh mới (JPG, PNG, WebP - tối đa 5MB)</label>
             <input type="file" name="avatar" accept="image/jpeg,image/png,image/jpg,image/webp" required style="padding:10px; border:1px solid #d5c8b5; background:#fff;">
 
             <button type="submit" class="btn-gold" style="margin-top:24px; width:100%;">Upload avatar</button>
         </form>
 
-        <div style="margin-top:24px; padding-top:24px; border-top:1px solid #e8dfd0;">
-            <p style="font-size:14px; color:#7a7166;">
-                <strong>Lưu ý:</strong> Ảnh của bạn sẽ được hiển thị ở trang tài khoản và thanh menu.
-                Nếu bạn đăng nhập bằng Google, avatar mặc định sẽ là ảnh từ tài khoản Google của bạn.
+        <div style="margin-top:24px; padding-top:18px; border-top:1px solid var(--line);">
+            <p class="muted" style="margin:0">
+                Ảnh đại diện sẽ hiển thị trên thanh điều hướng và phần đánh giá dịch vụ.
             </p>
         </div>
     </div>

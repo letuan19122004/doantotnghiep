@@ -21,7 +21,7 @@ if (!$payment) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $result = ($_POST['result'] ?? '') === 'success' ? '00' : '24';
     $params = [
-        'vnp_Amount' => (int) $payment['price'] * 100,
+        'vnp_Amount' => (int) round(((float) $payment['amount']) * 100),
         'vnp_BankCode' => 'NCB',
         'vnp_BankTranNo' => 'MOCK' . date('YmdHis'),
         'vnp_CardType' => 'ATM',
@@ -46,7 +46,7 @@ require_once BASE_PATH . '/includes/header.php';
         <h1>Cổng thanh toán ảo</h1>
         <p>Đây là mô phỏng VNPay trên máy local — không trừ tiền thật. Chọn kết quả để quay về website.</p>
         <p><strong>Liệu trình:</strong> <?= clean($payment['service_name']) ?><br>
-           <strong>Số tiền:</strong> <?= formatMoney($payment['price']) ?><br>
+           <strong>Số tiền:</strong> <?= formatMoney($payment['amount']) ?><br>
            <strong>Mã GD:</strong> <?= clean($txn) ?></p>
         <p class="muted">Thẻ demo (sandbox thật): 9704198526191432198 · NGUYEN VAN A · 07/15 · OTP 123456</p>
         <form method="post">

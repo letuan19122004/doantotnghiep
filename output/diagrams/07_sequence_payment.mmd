@@ -1,0 +1,13 @@
+sequenceDiagram
+participant P0 as Khách
+participant P1 as vnpay.php / mock
+participant P2 as ketqua-vnpay.php
+participant P3 as MariaDB
+P0->>P1: Yêu cầu thanh toán lịch
+P1->>P3: Tạo payments pending
+P1-->>P0: Chuyển đến cổng
+P0->>P2: Return URL có chữ ký
+P2->>P3: Tra mã giao dịch, số tiền
+P3-->>P2: Giao dịch
+P2->>P3: Cập nhật success / paid
+P2-->>P0: Trang kết quả, hóa đơn

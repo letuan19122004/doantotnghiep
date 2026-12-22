@@ -1,0 +1,45 @@
+erDiagram
+    services {
+        string id PK
+        string name
+        string price
+    }
+    service_packages {
+        string id PK
+        string service_id FK
+        string total_sessions
+        string price
+    }
+    customers {
+        string id PK
+        string email
+    }
+    customer_packages {
+        string id PK
+        string customer_id FK
+        string package_id FK
+        string remaining_sessions
+        string payment_status
+    }
+    appointments {
+        string id PK
+        string customer_package_id
+        string voucher_code
+        string gift_card_code
+    }
+    vouchers {
+        string id PK
+        string code__UNIQUE
+        string used_count
+    }
+    gift_cards {
+        string id PK
+        string code__UNIQUE
+        string remaining_amount
+    }
+    services ||--o{ service_packages : "1 : N"
+    service_packages ||--o{ customer_packages : "1 : N"
+    customers ||--o{ customer_packages : "1 : N"
+    customer_packages ||..o{ appointments : "logic"
+    vouchers ||..o{ appointments : "logic"
+    gift_cards ||..o{ appointments : "logic"

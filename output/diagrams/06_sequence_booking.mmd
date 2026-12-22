@@ -1,0 +1,14 @@
+sequenceDiagram
+participant P0 as Trình duyệt
+participant P1 as book_appointment.php
+participant P2 as functions.php
+participant P3 as MariaDB
+P0->>P1: POST + CSRF
+P1->>P3: SELECT dịch vụ
+P3-->>P1: Giá, thời lượng
+P1->>P2: Khóa và kiểm tra khung giờ
+P2->>P3: SELECT ... FOR UPDATE / lịch
+P3-->>P2: Ca, lịch bận / nghỉ
+P2-->>P1: Khả dụng
+P1->>P3: INSERT lịch; cập nhật ưu đãi; COMMIT
+P1-->>P0: JSON success + redirect

@@ -1,0 +1,12 @@
+flowchart TD
+A["Máy khách: trình duyệt"]
+B["Máy local: server PHP / Apache"]
+C["MariaDB: spa_booking"]
+D["Tệp PHP, assets, uploads"]
+E["Cron CLI và nhật ký email"]
+F["OAuth / VNPay / SMTP khi cấu hình"]
+A -->|HTTP| B
+B -->|PDO| C
+B --> D
+D --> E
+B -->|HTTPS / SMTP| F

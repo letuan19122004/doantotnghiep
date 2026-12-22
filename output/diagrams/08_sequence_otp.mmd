@@ -1,0 +1,13 @@
+sequenceDiagram
+participant P0 as Khách
+participant P1 as dangnhap.php
+participant P2 as mailer / OTP
+participant P3 as MariaDB
+P0->>P1: Email và mật khẩu
+P1->>P3: Tra tài khoản
+P3-->>P1: Hash, trạng thái
+P1->>P2: Tạo OTP; gửi hoặc lưu mail
+P2->>P3: Ghi email_logs
+P1-->>P0: Chuyển trang xác thực
+P0->>P2: Mã OTP + CSRF
+P2-->>P0: Phiên khách sau xác thực

@@ -1,0 +1,63 @@
+erDiagram
+    service_categories {
+        string id PK
+        string name
+        string slug
+    }
+    services {
+        string id PK
+        string category_id FK
+        string duration_minutes
+        string price
+    }
+    staff_services {
+        string staff_id PK, FK
+        string service_id PK, FK
+    }
+    staff {
+        string id PK
+        string full_name
+        string status
+    }
+    staff_schedule {
+        string id PK
+        string staff_id FK
+        string weekday
+        string start_time
+        string end_time
+    }
+    staff_time_off {
+        string id PK
+        string staff_id FK
+        string off_date
+        string start_time
+        string end_time
+    }
+    customers {
+        string id PK
+        string email
+        string status
+    }
+    appointments {
+        string id PK
+        string customer_id FK
+        string service_id FK
+        string staff_id FK
+        string appointment_date
+        string time
+    }
+    payments {
+        string id PK
+        string appointment_id FK
+        string amount
+        string status
+    }
+    service_categories ||--o{ services : "1 : N"
+    services ||--o{ staff_services : "1 : N"
+    staff ||--o{ staff_services : "1 : N"
+    staff ||--o{ staff_schedule : "1 : N"
+    staff ||--o{ staff_time_off : "1 : N"
+    customers ||--o{ appointments : "1 : N"
+    services ||--o{ appointments : "1 : N"
+    staff ||--o{ appointments : "1 : N"
+    appointments ||--o{ payments : "1 : N"

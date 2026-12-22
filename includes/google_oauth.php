@@ -126,13 +126,10 @@ function googleCompleteLogin($customer) {
     $_SESSION['customer_id']   = $customer['id'];
     $_SESSION['customer_name'] = $customer['full_name'];
     unset($_SESSION['google_oauth_state']);
-    $redirect = $_SESSION['google_oauth_redirect'] ?? (SITE_URL . '/khachhang/taikhoan.php');
+    $redirect = safeRedirectUrl(
+        $_SESSION['google_oauth_redirect'] ?? '',
+        SITE_URL . '/khachhang/taikhoan.php'
+    );
     unset($_SESSION['google_oauth_redirect']);
-    if (!str_starts_with($redirect, SITE_URL) && !str_starts_with($redirect, '/')) {
-        $redirect = SITE_URL . '/khachhang/taikhoan.php';
-    }
-    if (str_starts_with($redirect, '/') && !str_starts_with($redirect, SITE_URL)) {
-        $redirect = SITE_URL . $redirect;
-    }
     redirect($redirect);
 }

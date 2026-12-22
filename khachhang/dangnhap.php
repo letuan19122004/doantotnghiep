@@ -3,14 +3,14 @@ require_once __DIR__ . '/../config/config.php';
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = clean($_POST['email'] ?? '');
-    $password = $_POST['password'] ?? '';
+    $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
+    $password = (string) ($_POST['password'] ?? '');
 
-    $stmt = $pdo->prepare("SELECT * FROM customers WHERE email = ?");
+    $stmt = $pdo->prepare("SELECT * FROM customers WHERE LOWER(email) = ?");
     $stmt->execute([$email]);
     $customer = $stmt->fetch();
 
-    if (!$customer || !password_verify($password, $customer['password'])) {
+    if (!$customer || empty($customer['password']) || !password_verify($password, (string) $customer['password'])) {
         $error = 'Email hoặc mật khẩu không đúng';
     } elseif ($customer['status'] === 'blocked') {
         $error = 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ hotline.';
@@ -19,7 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'id' => $customer['id'],
             'full_name' => $customer['full_name'],
         ];
-        $_SESSION['login_redirect_to'] = $_GET['redirect'] ?? (SITE_URL . '/khachhang/taikhoan.php');
+        $_SESSION['login_redirect_to'] = safeRedirectUrl(
+            $_GET['redirect'] ?? '',
+            SITE_URL . '/khachhang/taikhoan.php'
+        );
 
         if (startEmailOTP($customer['email'], 'login', $customer['full_name'])) {
             redirect(SITE_URL . '/trang/xac-thuc-otp.php');
@@ -48,7 +51,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php if ($error): ?><div class="alert alert-error"><?= clean($error) ?></div><?php endif; ?>
             <form method="post" class="auth-form">
                 <label>Email</label>
-                <input type="email" name="email" required>
+                <input type="email" name="email" required value="<?= clean($_POST['email'] ?? '') ?>">
                 <label>Mật khẩu</label>
                 <input type="password" name="password" required>
                 <button type="submit" class="btn-gold" style="margin-top:20px">Đăng nhập</button>

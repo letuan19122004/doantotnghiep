@@ -3,22 +3,24 @@ require_once __DIR__ . '/../config/config.php';
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $fullName = clean($_POST['full_name'] ?? '');
-    $email = clean($_POST['email'] ?? '');
-    $phone = clean($_POST['phone'] ?? '');
-    $password = $_POST['password'] ?? '';
-    $confirmPassword = $_POST['confirm_password'] ?? '';
+    $fullName = trim((string) ($_POST['full_name'] ?? ''));
+    $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
+    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $password = (string) ($_POST['password'] ?? '');
+    $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
 
     if (!$fullName || !$email || !$phone || !$password) {
         $error = 'Vui lòng điền đầy đủ thông tin';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Email không hợp lệ';
+    } elseif (!preg_match('/^0\d{9,10}$/', $phone)) {
+        $error = 'Số điện thoại không hợp lệ (phải bắt đầu bằng 0, 10–11 số)';
     } elseif (strlen($password) < 6) {
         $error = 'Mật khẩu phải có ít nhất 6 ký tự';
     } elseif ($password !== $confirmPassword) {
         $error = 'Mật khẩu xác nhận không khớp';
     } else {
-        $stmt = $pdo->prepare("SELECT id FROM customers WHERE email = ?");
+        $stmt = $pdo->prepare("SELECT id FROM customers WHERE LOWER(email) = ?");
         $stmt->execute([$email]);
         if ($stmt->fetch()) {
             $error = 'Email này đã được đăng ký';
@@ -61,11 +63,11 @@ require_once __DIR__ . '/../includes/header.php';
                 <label>Email</label>
                 <input type="email" name="email" required value="<?= clean($_POST['email'] ?? '') ?>">
                 <label>Số điện thoại</label>
-                <input type="text" name="phone" required value="<?= clean($_POST['phone'] ?? '') ?>">
+                <input type="text" name="phone" required pattern="0[0-9]{9,10}" maxlength="11" placeholder="0912345678" value="<?= clean($_POST['phone'] ?? '') ?>">
                 <label>Mật khẩu</label>
-                <input type="password" name="password" required>
+                <input type="password" name="password" required minlength="6">
                 <label>Xác nhận mật khẩu</label>
-                <input type="password" name="confirm_password" required>
+                <input type="password" name="confirm_password" required minlength="6">
                 <button type="submit" class="btn-gold" style="margin-top:20px">Tạo tài khoản</button>
             </form>
             <div class="auth-divider"><span>hoặc</span></div>

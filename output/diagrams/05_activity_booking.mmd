@@ -1,0 +1,18 @@
+flowchart TD
+A["Bắt đầu: khách chọn liệu trình, ngày"]
+B["Lấy danh sách khung giờ khả dụng"]
+C{Khách đã đăng nhập và CSRF hợp lệ?}
+D["Yêu cầu đăng nhập / báo lỗi"]
+E["Mở transaction; khóa chuyên viên"]
+F{Giờ còn trống và ưu đãi hợp lệ?}
+G["Rollback, phản hồi lỗi"]
+H["Ghi lịch, cập nhật ưu đãi; commit"]
+I["Trả URL lịch hẹn hoặc thanh toán"]
+A --> B
+B --> C
+C -->|Không| D
+C -->|Có| E
+E --> F
+F -->|Không| G
+F -->|Có| H
+H --> I

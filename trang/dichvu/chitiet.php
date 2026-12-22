@@ -38,7 +38,7 @@ $totalReviews = (int)$stats['total_reviews'];
 $pageTitle = $service['name'];
 $pageDesc = $service['description'];
 require_once BASE_PATH . '/includes/header.php';
-renderPageHero($service['name'], $service['category_name'] . ' · ' . $service['duration_minutes'] . ' phút', 'hero_inner');
+renderPageHero($service['name'], ($service['category_name'] ?: 'Liệu trình') . ' · ' . $service['duration_minutes'] . ' phút', 'hero_inner');
 ?>
 <div class="container pad-page">
     <div class="split">

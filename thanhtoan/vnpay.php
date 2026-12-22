@@ -13,12 +13,19 @@ $appointment = $stmt->fetch();
 if (!$appointment) {
     die('Không tìm thấy lịch hẹn.');
 }
+if ($appointment['status'] === 'cancelled') {
+    redirect(SITE_URL . '/khachhang/lichhen.php');
+}
 if ($appointment['payment_status'] === 'paid') {
     redirect(SITE_URL . '/khachhang/lichhen.php');
 }
 
 $txnRef = generateTransactionCode();
-$amount = (int) $appointment['price'] * 100;
+$payable = appointmentFinalPrice($appointment);
+if ($payable <= 0) {
+    redirect(SITE_URL . '/khachhang/lichhen.php');
+}
+$amount = (int) round($payable * 100);
 
 // Dọn các lần thử trước còn treo để không sinh rác trong bảng payments
 $pdo->prepare("UPDATE payments SET status='failed' WHERE appointment_id = ? AND status='pending'")
@@ -26,7 +33,7 @@ $pdo->prepare("UPDATE payments SET status='failed' WHERE appointment_id = ? AND 
 
 $stmt = $pdo->prepare("INSERT INTO payments (appointment_id, amount, method, transaction_code, status)
     VALUES (?, ?, 'vnpay', ?, 'pending')");
-$stmt->execute([$appointmentId, $appointment['price'], $txnRef]);
+$stmt->execute([$appointmentId, $payable, $txnRef]);
 
 if (VNPAY_MODE === 'mock') {
     redirect(SITE_URL . '/thanhtoan/thu-nghiem.php?txn=' . urlencode($txnRef));

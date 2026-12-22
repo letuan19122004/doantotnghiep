@@ -17,61 +17,6 @@ if (!$service) {
     exit;
 }
 
-// Overall statistics
-$stats = $pdo->prepare("SELECT
-    AVG(overall_rating) as avg_rating,
-    COUNT(*) as total_reviews
-    FROM service_reviews WHERE service_id = ? AND status = 'approved'");
-$stats->execute([$service['id']]);
-$statistics = $stats->fetch();
-
-// Calculate average criteria ratings from JSON
-$criteriaStmt = $pdo->prepare("SELECT criteria_ratings FROM service_reviews WHERE service_id = ? AND status = 'approved' AND criteria_ratings IS NOT NULL");
-$criteriaStmt->execute([$service['id']]);
-$allCriteria = $criteriaStmt->fetchAll(PDO::FETCH_COLUMN);
-
-$criteriaAverages = [
-    'chat_luong_dich_vu' => 0,
-    'tay_nghe' => 0,
-    'thai_do' => 0,
-    've_sinh' => 0,
-    'khong_gian' => 0,
-    'gia_ca' => 0,
-    'hieu_qua' => 0
-];
-
-if (!empty($allCriteria)) {
-    $criteriaSums = array_fill_keys(array_keys($criteriaAverages), 0);
-    $criteriaCounts = array_fill_keys(array_keys($criteriaAverages), 0);
-
-    foreach ($allCriteria as $json) {
-        $ratings = json_decode($json, true);
-        if ($ratings && is_array($ratings)) {
-            foreach ($ratings as $key => $value) {
-                if (isset($criteriaSums[$key]) && $value > 0) {
-                    $criteriaSums[$key] += $value;
-                    $criteriaCounts[$key]++;
-                }
-            }
-        }
-    }
-
-    foreach ($criteriaAverages as $key => $val) {
-        if ($criteriaCounts[$key] > 0) {
-            $criteriaAverages[$key] = $criteriaSums[$key] / $criteriaCounts[$key];
-        }
-    }
-}
-
-// Star distribution (only approved)
-$distStmt = $pdo->prepare("SELECT overall_rating, COUNT(*) as count
-    FROM service_reviews WHERE service_id = ? AND status = 'approved' GROUP BY overall_rating ORDER BY overall_rating DESC");
-$distStmt->execute([$service['id']]);
-$distribution = $distStmt->fetchAll(PDO::FETCH_KEY_PAIR);
-
-$totalReviews = (int)$statistics['total_reviews'];
-$avgRating = $statistics['avg_rating'] !== null ? round((float)$statistics['avg_rating'], 1) : 0;
-
 $hasReviewed = false;
 if (isCustomerLoggedIn()) {
     $chk = $pdo->prepare("SELECT COUNT(*) FROM service_reviews WHERE service_id = ? AND customer_id = ?");
@@ -79,7 +24,7 @@ if (isCustomerLoggedIn()) {
     $hasReviewed = $chk->fetchColumn() > 0;
 }
 
-// Reviews list with customer info and verification
+// Fetch all approved reviews once, then aggregate stats & batch-load images/replies (avoids N+1 queries)
 $reviewStmt = $pdo->prepare("SELECT r.*, c.full_name, c.avatar,
     EXISTS(SELECT 1 FROM appointments a WHERE a.customer_id = r.customer_id
         AND a.service_id = r.service_id AND a.status = 'completed') as is_verified,
@@ -91,64 +36,114 @@ $reviewStmt = $pdo->prepare("SELECT r.*, c.full_name, c.avatar,
 $reviewStmt->execute([$service['id']]);
 $reviews = $reviewStmt->fetchAll();
 
+$criteriaKeys = ['chat_luong_dich_vu', 'tay_nghe', 'thai_do', 've_sinh', 'khong_gian', 'gia_ca', 'hieu_qua'];
+$criteriaSums = array_fill_keys($criteriaKeys, 0);
+$criteriaCounts = array_fill_keys($criteriaKeys, 0);
+$distribution = [];
+$ratingSum = 0;
+
+foreach ($reviews as $rev) {
+    $star = (int) $rev['overall_rating'];
+    $ratingSum += $star;
+    $distribution[$star] = ($distribution[$star] ?? 0) + 1;
+    if (!empty($rev['criteria_ratings'])) {
+        $ratings = json_decode($rev['criteria_ratings'], true);
+        if (is_array($ratings)) {
+            foreach ($ratings as $key => $value) {
+                if (isset($criteriaSums[$key]) && $value > 0) {
+                    $criteriaSums[$key] += $value;
+                    $criteriaCounts[$key]++;
+                }
+            }
+        }
+    }
+}
+
+$totalReviews = count($reviews);
+$avgRating = $totalReviews > 0 ? round($ratingSum / $totalReviews, 1) : 0;
+$criteriaAverages = [];
+foreach ($criteriaKeys as $key) {
+    $criteriaAverages[$key] = $criteriaCounts[$key] > 0 ? $criteriaSums[$key] / $criteriaCounts[$key] : 0;
+}
+
+$imagesByReview = [];
+$repliesByReview = [];
+if ($reviews) {
+    $reviewIds = array_map(static fn ($r) => (int) $r['id'], $reviews);
+    $placeholders = implode(',', array_fill(0, count($reviewIds), '?'));
+
+    $imgStmt = $pdo->prepare("SELECT review_id, image_path FROM review_images WHERE review_id IN ($placeholders)");
+    $imgStmt->execute($reviewIds);
+    foreach ($imgStmt->fetchAll() as $imgRow) {
+        $imagesByReview[(int) $imgRow['review_id']][] = $imgRow['image_path'];
+    }
+
+    $repStmt = $pdo->prepare("SELECT rr.*, COALESCE(c.full_name, a.full_name) AS full_name, c.avatar
+        FROM review_replies rr
+        LEFT JOIN customers c ON c.id = rr.customer_id
+        LEFT JOIN admins a ON a.id = rr.admin_id
+        WHERE rr.review_id IN ($placeholders) ORDER BY rr.created_at ASC");
+    $repStmt->execute($reviewIds);
+    foreach ($repStmt->fetchAll() as $repRow) {
+        $repliesByReview[(int) $repRow['review_id']][] = $repRow;
+    }
+}
+
 $pageTitle = 'Đánh giá ' . $service['name'];
 require_once BASE_PATH . '/includes/header.php';
 ?>
 <div class="container pad-page">
-    <div style="margin-bottom:32px;">
-        <a href="<?= pageUrl('dichvu/chitiet.php?slug=' . urlencode($slug)) ?>" style="color:#c9a961;">&larr; Quay lại liệu trình</a>
+    <div style="margin-bottom:24px;">
+        <a href="<?= pageUrl('dichvu/chitiet.php?slug=' . urlencode($slug)) ?>" style="color:var(--primary);font-weight:600;">&larr; Quay lại dịch vụ</a>
     </div>
 
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:40px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:28px;">
         <div>
-            <h1 style="margin-bottom:8px;">Đánh giá <?= clean($service['name']) ?></h1>
-            <p style="color:#777; margin:0;"><?= clean($service['category_name']) ?></p>
+            <h1 style="margin-bottom:6px;">Đánh giá <?= clean($service['name']) ?></h1>
+            <p class="muted" style="margin:0;"><?= clean($service['category_name'] ?: 'Dịch vụ spa') ?></p>
         </div>
         <?php if (!isCustomerLoggedIn()): ?>
-            <a href="<?= SITE_URL ?>/khachhang/dangnhap.php?redirect=<?= urlencode(SITE_URL . '/trang/dichvu/viet-danhgia.php?service_id=' . $service['id']) ?>" style="flex-shrink:0; display:inline-block; padding:12px 24px; background:#c9a961; color:#fff; text-decoration:none; border-radius:4px; font-weight:600;">Đăng nhập để đánh giá</a>
+            <a href="<?= SITE_URL ?>/khachhang/dangnhap.php?redirect=<?= urlencode(SITE_URL . '/trang/dichvu/viet-danhgia.php?service_id=' . $service['id']) ?>" class="btn-gold">Đăng nhập để đánh giá</a>
         <?php elseif ($hasReviewed): ?>
-            <span style="flex-shrink:0; display:inline-block; padding:12px 24px; background:#e8dfd0; color:#777; border-radius:4px; font-weight:600;">Bạn đã đánh giá</span>
+            <span class="btn-secondary" style="cursor:default">Bạn đã đánh giá</span>
         <?php else: ?>
-            <a href="<?= SITE_URL ?>/trang/dichvu/viet-danhgia.php?service_id=<?= $service['id'] ?>" style="flex-shrink:0; display:inline-block; padding:12px 24px; background:#c9a961; color:#fff; text-decoration:none; border-radius:4px; font-weight:600;">Viết đánh giá</a>
+            <a href="<?= SITE_URL ?>/trang/dichvu/viet-danhgia.php?service_id=<?= $service['id'] ?>" class="btn-gold">Viết đánh giá</a>
         <?php endif; ?>
     </div>
 
     <?php if ($totalReviews > 0): ?>
-    <!-- Overall Rating Section -->
-    <div style="background:#faf8f5; border:1px solid #e8dfd0; border-radius:8px; padding:32px; margin-bottom:40px;">
-        <div style="display:grid; grid-template-columns:1fr 2fr; gap:40px; align-items:start;">
+    <div class="review-summary-card">
+        <div class="review-summary-grid">
             <div style="text-align:center;">
-                <div style="font-size:56px; font-weight:600; color:#101915; line-height:1;"><?= $avgRating ?></div>
-                <div style="margin:12px 0;">
+                <div class="review-score-num"><?= $avgRating ?></div>
+                <div style="margin:10px 0; font-size:20px;">
                     <?php for ($i = 1; $i <= 5; $i++): ?>
-                        <span style="color:<?= $i <= round($avgRating) ? '#f5a623' : '#ddd' ?>; font-size:20px;">★</span>
+                        <span class="<?= $i <= round($avgRating) ? 'review-star-on' : 'review-star-off' ?>">★</span>
                     <?php endfor; ?>
                 </div>
-                <div style="color:#777; font-size:14px;"><?= $totalReviews ?> đánh giá</div>
+                <div class="muted"><?= $totalReviews ?> đánh giá</div>
             </div>
 
             <div>
-                <?php for ($star = 5; $star >= 1; $star--): ?>
-                    <?php
+                <?php for ($star = 5; $star >= 1; $star--):
                     $count = $distribution[$star] ?? 0;
                     $percent = $totalReviews > 0 ? round(($count / $totalReviews) * 100) : 0;
-                    ?>
-                    <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
-                        <span style="font-size:14px; color:#555; width:40px;"><?= $star ?> sao</span>
-                        <div style="flex:1; height:8px; background:#e8dfd0; border-radius:4px; overflow:hidden;">
-                            <div style="height:100%; background:#c9a961; width:<?= $percent ?>%;"></div>
+                ?>
+                    <div class="review-dist-row">
+                        <span style="width:46px;color:var(--muted)"><?= $star ?> sao</span>
+                        <div class="review-dist-bar">
+                            <div class="review-dist-fill" style="width:<?= $percent ?>%;"></div>
                         </div>
-                        <span style="font-size:14px; color:#777; width:50px; text-align:right;"><?= $percent ?>%</span>
+                        <span style="width:46px;text-align:right;color:var(--muted)"><?= $percent ?>%</span>
                     </div>
                 <?php endfor; ?>
             </div>
         </div>
     </div>
 
-    <!-- Criteria Ratings -->
-    <div style="background:#fff; border:1px solid #e8dfd0; border-radius:8px; padding:32px; margin-bottom:40px;">
-        <h2 style="font-size:20px; margin-bottom:24px;">Đánh giá theo tiêu chí</h2>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:20px;">
+    <div class="review-criteria-box">
+        <h2 style="font-size:20px; margin-bottom:18px;">Đánh giá theo tiêu chí</h2>
+        <div class="review-criteria-grid">
             <?php
             $criteriaDisplay = [
                 ['label' => 'Chất lượng dịch vụ', 'key' => 'chat_luong_dich_vu'],
@@ -162,108 +157,91 @@ require_once BASE_PATH . '/includes/header.php';
             foreach ($criteriaDisplay as $c):
                 $val = round($criteriaAverages[$c['key']], 1);
             ?>
-            <div>
-                <div style="font-size:14px; color:#555; margin-bottom:4px;"><?= $c['label'] ?></div>
-                <div style="font-size:24px; font-weight:600; color:#c9a961;"><?= $val ?></div>
-                <div style="font-size:12px; color:#999;">/ 5.0</div>
+            <div class="review-criteria-item">
+                <small><?= $c['label'] ?></small>
+                <strong><?= $val ?></strong> <span class="muted">/ 5.0</span>
             </div>
             <?php endforeach; ?>
         </div>
     </div>
 
-    <!-- Individual Reviews -->
-    <h2 style="font-size:20px; margin-bottom:24px;">Nội dung đánh giá</h2>
+    <h2 style="font-size:20px; margin-bottom:18px;">Nhận xét của khách hàng</h2>
     <?php foreach ($reviews as $review): ?>
-    <div style="background:#fff; border:1px solid #e8dfd0; border-radius:8px; padding:24px; margin-bottom:16px;">
-        <div style="display:flex; gap:16px; margin-bottom:16px;">
+    <div class="review-card">
+        <div style="display:flex; gap:14px; align-items:flex-start;">
             <img src="<?= clean(getCustomerAvatarUrl($review)) ?>" alt="<?= clean($review['full_name']) ?>"
-                style="width:48px; height:48px; border-radius:50%; object-fit:cover; flex-shrink:0;">
-            <div style="flex:1;">
-                <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                class="avatar" style="width:44px; height:44px; flex-shrink:0;">
+            <div style="flex:1; min-width:0;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                     <strong style="font-size:15px;"><?= clean($review['full_name']) ?></strong>
                     <?php if ($review['is_verified']): ?>
-                        <span style="display:inline-flex; align-items:center; gap:4px; background:#e8f5e9; color:#2e7d32; font-size:12px; padding:2px 8px; border-radius:12px;">
-                            <span style="color:#4caf50;">✓</span> Đã sử dụng dịch vụ
-                        </span>
+                        <span class="review-verified-pill">✓ Đã sử dụng dịch vụ</span>
                     <?php endif; ?>
                 </div>
                 <div style="margin-bottom:8px;">
                     <?php for ($i = 1; $i <= 5; $i++): ?>
-                        <span style="color:<?= $i <= $review['overall_rating'] ? '#f5a623' : '#ddd' ?>; font-size:16px;">★</span>
+                        <span class="<?= $i <= $review['overall_rating'] ? 'review-star-on' : 'review-star-off' ?>" style="font-size:16px;">★</span>
                     <?php endfor; ?>
                 </div>
-                <p style="color:#333; line-height:1.6; margin-bottom:12px;"><?= nl2br(clean($review['content'])) ?></p>
+                <p style="color:var(--ink); margin-bottom:10px;"><?= nl2br(clean($review['content'])) ?></p>
 
                 <?php
-                // Images from JSON column
                 if (!empty($review['images'])):
                     $images = json_decode($review['images'], true);
                     if ($images && is_array($images)):
                 ?>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <div class="review-images-grid">
                     <?php foreach ($images as $img): ?>
-                        <img src="<?= clean(SITE_URL . '/uploads/reviews/' . ltrim($img, '/')) ?>" alt="Review image"
-                            style="width:100px; height:100px; object-fit:cover; border-radius:4px; cursor:pointer;">
+                        <img src="<?= clean(SITE_URL . '/uploads/reviews/' . ltrim($img, '/')) ?>" alt="Ảnh đánh giá">
                     <?php endforeach; ?>
                 </div>
                 <?php
                     endif;
                 else:
-                    // fallback: review_images table
-                    $imgStmt = $pdo->prepare("SELECT image_path FROM review_images WHERE review_id = ?");
-                    $imgStmt->execute([$review['id']]);
-                    $fallbackImages = $imgStmt->fetchAll(PDO::FETCH_COLUMN);
+                    $fallbackImages = $imagesByReview[(int) $review['id']] ?? [];
                     if ($fallbackImages):
                 ?>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <div class="review-images-grid">
                     <?php foreach ($fallbackImages as $img): ?>
-                        <img src="<?= clean(SITE_URL . '/uploads/reviews/' . ltrim($img, '/')) ?>" alt="Review image"
-                            style="width:100px; height:100px; object-fit:cover; border-radius:4px; cursor:pointer;">
+                        <img src="<?= clean(SITE_URL . '/uploads/reviews/' . ltrim($img, '/')) ?>" alt="Ảnh đánh giá">
                     <?php endforeach; ?>
                 </div>
                 <?php endif; endif; ?>
 
-                <div style="display:flex; align-items:center; gap:16px; font-size:13px; color:#777;">
+                <div style="display:flex; align-items:center; gap:12px; font-size:13px; color:var(--muted); flex-wrap:wrap;">
                     <span><?= date('d/m/Y H:i', strtotime($review['created_at'])) ?></span>
-                    <button onclick="likeReview(<?= $review['id'] ?>)" style="background:none; border:none; color:#777; cursor:pointer; display:flex; align-items:center; gap:4px; padding:4px 8px;">
-                        <span>👍</span> <span id="like-count-<?= $review['id'] ?>"><?= $review['like_count'] ?></span>
+                    <button type="button" onclick="likeReview(<?= $review['id'] ?>)" class="btn-small btn-secondary">
+                        Hữu ích (<span id="like-count-<?= $review['id'] ?>"><?= $review['like_count'] ?></span>)
                     </button>
-                    <button onclick="toggleReply(<?= $review['id'] ?>)" style="background:none; border:none; color:#c9a961; cursor:pointer; padding:4px 8px;">
+                    <button type="button" onclick="toggleReply(<?= $review['id'] ?>)" class="btn-small btn-secondary">
                         Trả lời
                     </button>
                 </div>
 
-                <div id="reply-box-<?= $review['id'] ?>" style="display:none; margin-top:16px; padding:16px; background:#faf8f5; border-radius:4px;">
-                    <textarea id="reply-content-<?= $review['id'] ?>" placeholder="Nhập câu trả lời..."
-                        style="width:100%; min-height:80px; padding:12px; border:1px solid #e8dfd0; border-radius:4px; resize:vertical;"></textarea>
+                <div id="reply-box-<?= $review['id'] ?>" class="review-reply-box" style="display:none;">
+                    <textarea id="reply-content-<?= $review['id'] ?>" rows="3" placeholder="Nhập câu trả lời..."></textarea>
                     <div style="margin-top:8px; display:flex; gap:8px;">
-                        <button onclick="submitReply(<?= $review['id'] ?>)" class="btn-gold" style="padding:8px 16px; font-size:13px;">Gửi</button>
-                        <button onclick="toggleReply(<?= $review['id'] ?>)" style="background:#eee; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-size:13px;">Hủy</button>
+                        <button type="button" onclick="submitReply(<?= $review['id'] ?>)" class="btn-small btn-gold">Gửi</button>
+                        <button type="button" onclick="toggleReply(<?= $review['id'] ?>)" class="btn-small btn-secondary">Hủy</button>
                     </div>
                 </div>
 
                 <?php
-                $repliesStmt = $pdo->prepare("SELECT rr.*, c.full_name, c.avatar
-                    FROM review_replies rr
-                    LEFT JOIN customers c ON c.id = rr.customer_id
-                    LEFT JOIN admins a ON a.id = rr.admin_id
-                    WHERE rr.review_id = ? ORDER BY rr.created_at ASC");
-                $repliesStmt->execute([$review['id']]);
-                $replies = $repliesStmt->fetchAll();
+                $replies = $repliesByReview[(int) $review['id']] ?? [];
 
                 if ($replies):
                 ?>
-                <div style="margin-top:16px; padding-left:16px; border-left:3px solid #e8dfd0;">
+                <div class="review-replies-list">
                     <?php foreach ($replies as $reply): ?>
-                    <div style="margin-bottom:12px;">
-                        <div style="display:flex; gap:8px; margin-bottom:4px;">
+                    <div style="margin-bottom:10px;">
+                        <div style="display:flex; gap:8px; align-items:flex-start;">
                             <?php if ($reply['customer_id']): ?>
-                                <img src="<?= clean(getCustomerAvatarUrl($reply)) ?>" alt="" style="width:32px; height:32px; border-radius:50%; object-fit:cover;">
+                                <img src="<?= clean(getCustomerAvatarUrl($reply)) ?>" alt="" class="avatar" style="width:30px; height:30px; flex-shrink:0;">
                             <?php endif; ?>
                             <div>
-                                <strong style="font-size:14px;"><?= clean($reply['full_name'] ?? 'Quản trị viên') ?><?= !empty($reply['admin_id']) ? ' <span style="background:#c9a961;color:#fff;font-size:11px;padding:2px 6px;border-radius:10px;">Spa</span>' : '' ?></strong>
-                                <p style="color:#555; font-size:14px; margin:4px 0;"><?= nl2br(clean($reply['reply_text'] ?? $reply['content'] ?? '')) ?></p>
-                                <span style="font-size:12px; color:#999;"><?= date('d/m/Y H:i', strtotime($reply['created_at'])) ?></span>
+                                <strong style="font-size:14px;"><?= clean($reply['full_name'] ?? 'Quản trị viên') ?><?= !empty($reply['admin_id']) ? ' <span class="badge badge-confirmed">Spa</span>' : '' ?></strong>
+                                <p style="color:var(--ink); font-size:14px; margin:4px 0;"><?= nl2br(clean($reply['reply_text'] ?? $reply['content'] ?? '')) ?></p>
+                                <span class="muted" style="font-size:12px;"><?= date('d/m/Y H:i', strtotime($reply['created_at'])) ?></span>
                             </div>
                         </div>
                     </div>
@@ -276,24 +254,26 @@ require_once BASE_PATH . '/includes/header.php';
     <?php endforeach; ?>
 
     <?php else: ?>
-    <div style="text-align:center; padding:60px 20px; color:#777;">
-        <p style="font-size:18px; margin-bottom:12px;">Chưa có đánh giá nào</p>
-        <p style="margin-bottom:20px;">Hãy là người đầu tiên đánh giá liệu trình này sau khi sử dụng dịch vụ.</p>
+    <div class="empty-state">
+        <p style="font-size:17px; color:var(--ink); margin-bottom:8px;">Chưa có đánh giá nào</p>
+        <p style="margin-bottom:20px;">Hãy là người đầu tiên chia sẻ trải nghiệm về dịch vụ này.</p>
         <?php if (!isCustomerLoggedIn()): ?>
-            <a href="<?= SITE_URL ?>/khachhang/dangnhap.php?redirect=<?= urlencode(SITE_URL . '/trang/dichvu/viet-danhgia.php?service_id=' . $service['id']) ?>" style="display:inline-block; padding:12px 24px; background:#c9a961; color:#fff; text-decoration:none; border-radius:4px; font-weight:600;">Đăng nhập để đánh giá</a>
+            <a href="<?= SITE_URL ?>/khachhang/dangnhap.php?redirect=<?= urlencode(SITE_URL . '/trang/dichvu/viet-danhgia.php?service_id=' . $service['id']) ?>" class="btn-gold">Đăng nhập để đánh giá</a>
         <?php elseif (!$hasReviewed): ?>
-            <a href="<?= SITE_URL ?>/trang/dichvu/viet-danhgia.php?service_id=<?= $service['id'] ?>" style="display:inline-block; padding:12px 24px; background:#c9a961; color:#fff; text-decoration:none; border-radius:4px; font-weight:600;">Viết đánh giá ngay</a>
+            <a href="<?= SITE_URL ?>/trang/dichvu/viet-danhgia.php?service_id=<?= $service['id'] ?>" class="btn-gold">Viết đánh giá ngay</a>
         <?php endif; ?>
     </div>
     <?php endif; ?>
 </div>
 
 <script>
+const REVIEW_CSRF = <?= json_encode(csrfToken()) ?>;
+
 function likeReview(reviewId) {
     fetch('<?= SITE_URL ?>/api/review-actions.php', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'like', review_id: reviewId})
+        body: JSON.stringify({action: 'like', review_id: reviewId, csrf: REVIEW_CSRF})
     })
     .then(r => r.json())
     .then(data => {
@@ -317,7 +297,7 @@ function submitReply(reviewId) {
     fetch('<?= SITE_URL ?>/api/review-actions.php', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'reply', review_id: reviewId, content: content})
+        body: JSON.stringify({action: 'reply', review_id: reviewId, content: content, csrf: REVIEW_CSRF})
     })
     .then(r => r.json())
     .then(data => {

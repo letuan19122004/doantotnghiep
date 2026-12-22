@@ -49,10 +49,10 @@ require_once BASE_PATH . '/includes/header.php';
            <strong>Số tiền:</strong> <?= formatMoney($payment['amount']) ?><br>
            <strong>Mã GD:</strong> <?= clean($txn) ?></p>
         <p class="muted">Thẻ demo (sandbox thật): 9704198526191432198 · NGUYEN VAN A · 07/15 · OTP 123456</p>
-        <form method="post">
+        <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
             <input type="hidden" name="txn" value="<?= clean($txn) ?>">
-            <button type="submit" name="result" value="success" class="btn-gold">Thanh toán thành công</button>
-            <button type="submit" name="result" value="fail" class="btn-secondary">Huỷ giao dịch</button>
+            <button type="submit" name="result" value="success" class="btn-gold" style="flex:1 1 180px">Thanh toán thành công</button>
+            <button type="submit" name="result" value="fail" class="btn-secondary" style="flex:1 1 150px">Huỷ giao dịch</button>
         </form>
     </div>
 </div>

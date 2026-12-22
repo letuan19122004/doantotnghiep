@@ -2,10 +2,10 @@
 /**
  * Kết nối cơ sở dữ liệu bằng PDO
  */
-$DB_HOST = 'localhost';
-$DB_NAME = 'spa_booking';
-$DB_USER = 'root';
-$DB_PASS = '';
+$DB_HOST = getenv('DB_HOST') ?: 'localhost';
+$DB_NAME = getenv('DB_NAME') ?: 'spa_booking';
+$DB_USER = getenv('DB_USER') ?: 'root';
+$DB_PASS = getenv('DB_PASS') !== false ? (string) getenv('DB_PASS') : '';
 
 try {
     $pdo = new PDO(

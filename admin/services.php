@@ -170,7 +170,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
                     </select>
                 </div>
             </div>
-            <div style="margin-top:16px;display:flex;gap:8px">
+            <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
                 <button type="submit" class="btn-primary"><?= $editService ? 'Cập nhật dịch vụ' : 'Thêm mới' ?></button>
                 <?php if ($editService): ?><a href="<?= SITE_URL ?>/admin/services.php" class="btn-secondary">Hủy</a><?php endif; ?>
             </div>
@@ -179,7 +179,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
 
     <div class="card">
         <h3><?= $editCategory ? 'Sửa danh mục' : 'Danh mục dịch vụ' ?></h3>
-        <form method="post" style="display:flex;gap:8px;align-items:end;margin-bottom:16px">
+        <form method="post" class="admin-inline-form" style="margin-bottom:16px">
             <input type="hidden" name="csrf" value="<?= clean(csrfToken()) ?>">
             <input type="hidden" name="cat_action" value="save">
             <input type="hidden" name="cat_id" value="<?= $editCategory['id'] ?? '' ?>">

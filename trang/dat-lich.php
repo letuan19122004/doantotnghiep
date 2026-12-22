@@ -131,7 +131,7 @@ renderPageHero('Đặt lịch', 'Chọn liệu trình, chuyên viên và khung g
         <input type="hidden" id="time" name="time" data-preselected="<?= clean($preselectedTime) ?>" required>
 
         <label for="promo_code">Mã giảm giá hoặc Thẻ quà tặng (không bắt buộc)</label>
-        <div style="display:flex;gap:8px;align-items:stretch">
+        <div class="promo-input-row">
             <input type="text" id="promo_code" name="promo_code" placeholder="VD: LOTUS10 hoặc GIFT-XXXXXX" style="text-transform:uppercase">
             <button type="button" id="apply-promo-btn" class="btn-secondary" style="white-space:nowrap">Áp dụng</button>
         </div>

@@ -15,7 +15,6 @@ renderPageHero('Câu chuyện Maison', 'Một căn biệt thự. Không franchis
         </div>
         <div class="split-img">
             <img src="<?= spaImg('about2', 1200) ?>" alt="Nến và đá muối tại Lotus">
-            <span class="frame"></span>
         </div>
     </div>
 </section>
@@ -44,7 +43,6 @@ renderPageHero('Câu chuyện Maison', 'Một căn biệt thự. Không franchis
     <div class="container split">
         <div class="split-img">
             <img src="<?= spaImg('tea', 1200) ?>" alt="Trà sen chào đón">
-            <span class="frame"></span>
         </div>
         <div class="split-copy">
             <p class="eyebrow">Nghi thức</p>

@@ -46,11 +46,11 @@
 </footer>
 
 <div id="chat-widget">
-    <button id="chat-toggle-btn" aria-label="Mở chat hỗ trợ">💬</button>
-    <div id="chat-box" class="hidden">
+    <button type="button" id="chat-toggle-btn" aria-label="Mở chat hỗ trợ" aria-expanded="false" aria-controls="chat-box">💬</button>
+    <div id="chat-box" class="hidden" role="dialog" aria-label="Tư vấn viên AI">
         <div class="chat-header">
             <span>Tư vấn viên AI — <?= SITE_NAME ?></span>
-            <button id="chat-close-btn" type="button">&times;</button>
+            <button id="chat-close-btn" type="button" aria-label="Đóng khung chat">&times;</button>
         </div>
         <div id="chat-messages"></div>
         <div class="chat-input-area">

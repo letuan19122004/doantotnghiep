@@ -61,7 +61,7 @@ renderPageHero('Bảng dịch vụ', 'Tìm kiếm nhanh, xem đánh giá thực 
 ?>
 <div class="container pad-page">
     <form method="get" class="card" style="margin-bottom:24px;padding:18px">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;align-items:end">
             <div>
                 <label style="margin-top:0">Tìm dịch vụ</label>
                 <input type="text" name="q" placeholder="Tên hoặc công dụng..." value="<?= clean($search) ?>">

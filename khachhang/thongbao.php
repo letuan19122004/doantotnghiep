@@ -14,6 +14,8 @@ if (!$customer) {
 
 $typeLabels = [
     'auth_otp'              => 'Mã xác thực OTP',
+    'password_reset'        => 'Đặt lại mật khẩu',
+    'password_changed'      => 'Đổi mật khẩu',
     'booking_created'       => 'Xác nhận đặt lịch',
     'appointment_rescheduled' => 'Đổi lịch hẹn',
     'payment_success'       => 'Thanh toán thành công',

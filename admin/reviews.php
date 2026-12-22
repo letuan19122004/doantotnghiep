@@ -194,7 +194,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
             </div>
         <?php endif; ?>
 
-        <form method="post" style="display:flex;gap:8px;align-items:end;margin-top:12px">
+        <form method="post" class="admin-inline-form" style="margin-top:12px">
             <input type="hidden" name="csrf" value="<?= clean(csrfToken()) ?>">
             <input type="hidden" name="review_id" value="<?= (int) $r['id'] ?>">
             <input type="hidden" name="action" value="reply">

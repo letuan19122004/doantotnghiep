@@ -17,22 +17,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         $profileError = 'Phiên biểu mẫu đã hết hạn. Vui lòng tải lại trang.';
     } else {
         $newName = trim((string) ($_POST['full_name'] ?? ''));
-        $newPhone = trim((string) ($_POST['phone'] ?? ''));
+        $newPhone = normalizePhoneNumber((string) ($_POST['phone'] ?? ''));
         $newCareNotes = trim((string) ($_POST['care_notes'] ?? ''));
         if ($newName === '' || mb_strlen($newName) > 100) {
             $profileError = 'Vui lòng nhập họ tên hợp lệ (tối đa 100 ký tự).';
         } elseif (!preg_match('/^0\d{9,10}$/', $newPhone)) {
             $profileError = 'Số điện thoại không hợp lệ (bắt đầu bằng 0, 10–11 số).';
+        } elseif (isCustomerPhoneTaken($pdo, $newPhone, (int) $customerId)) {
+            $profileError = 'Số điện thoại này đã được sử dụng bởi một tài khoản khác.';
         } elseif (mb_strlen($newCareNotes) > 1000) {
             $profileError = 'Ghi chú chăm sóc tối đa 1000 ký tự.';
         } else {
-            $pdo->prepare("UPDATE customers SET full_name = ?, phone = ?, care_notes = ? WHERE id = ?")
-                ->execute([$newName, $newPhone, $newCareNotes ?: null, $customerId]);
-            $_SESSION['customer_name'] = $newName;
-            $customer['full_name'] = $newName;
-            $customer['phone'] = $newPhone;
-            $customer['care_notes'] = $newCareNotes;
-            $profileSuccess = 'Đã cập nhật thông tin hồ sơ.';
+            try {
+                $pdo->prepare("UPDATE customers SET full_name = ?, phone = ?, care_notes = ? WHERE id = ?")
+                    ->execute([$newName, $newPhone, $newCareNotes ?: null, $customerId]);
+                $_SESSION['customer_name'] = $newName;
+                $customer['full_name'] = $newName;
+                $customer['phone'] = $newPhone;
+                $customer['care_notes'] = $newCareNotes;
+                $profileSuccess = 'Đã cập nhật thông tin hồ sơ.';
+            } catch (PDOException $e) {
+                if ($e->getCode() === '23000') {
+                    $profileError = 'Số điện thoại này đã được sử dụng bởi một tài khoản khác.';
+                } else {
+                    throw $e;
+                }
+            }
         }
     }
 }
@@ -88,10 +98,10 @@ renderPageHero('Xin chào, ' . $customer['full_name'], 'Hồ sơ, lịch sắp t
         <div class="card">
             <p class="eyebrow">Profile</p>
             <h3>Hồ sơ</h3>
-            <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--line);">
-                <img src="<?= clean(getCustomerAvatarUrl($customer)) ?>" alt="<?= clean($customer['full_name']) ?>" class="avatar" style="width:72px; height:72px; border:2px solid var(--primary-soft);">
-                <div>
-                    <h4 style="margin:0 0 4px 0; font-size:18px;"><?= clean($customer['full_name']) ?></h4>
+            <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--line);">
+                <img src="<?= clean(getCustomerAvatarUrl($customer)) ?>" alt="<?= clean($customer['full_name']) ?>" class="avatar" style="width:72px; height:72px; border:2px solid var(--primary-soft); flex-shrink:0;">
+                <div style="min-width:0; flex:1">
+                    <h4 style="margin:0 0 4px 0; font-size:18px; overflow-wrap:anywhere"><?= clean($customer['full_name']) ?></h4>
                     <a href="<?= SITE_URL ?>/khachhang/sua-avatar.php" style="color:var(--primary); font-size:14px; font-weight:600;">Thay đổi avatar →</a>
                 </div>
             </div>

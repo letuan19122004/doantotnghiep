@@ -106,6 +106,22 @@ function isDemoCustomerSession(): bool {
     return isLocalDemoEnabled() && isset($_SESSION['demo_customer_id'], $_SESSION['admin_id']);
 }
 
+function normalizePhoneNumber(string $phone): string {
+    return (string) preg_replace('/[\s.\-]+/', '', trim($phone));
+}
+
+function isCustomerPhoneTaken(PDO $pdo, string $phone, int $excludeCustomerId = 0): bool {
+    $phone = normalizePhoneNumber($phone);
+    if ($phone === '') {
+        return false;
+    }
+    $stmt = $pdo->prepare("SELECT id FROM customers
+        WHERE phone = ? AND id <> ? AND (password IS NULL OR password <> ?)
+        LIMIT 1");
+    $stmt->execute([$phone, $excludeCustomerId, DEMO_CUSTOMER_MARKER]);
+    return (bool) $stmt->fetchColumn();
+}
+
 function demoCustomerEmail(int $adminId): string {
     return "lotus-demo-admin-$adminId@demo.invalid";
 }
@@ -121,24 +137,89 @@ function generateTransactionCode() {
     return 'SPA' . date('YmdHis') . rand(100, 999);
 }
 
-function startEmailOTP($email, $action, $name = '') {
+const AUTH_OTP_COOLDOWN_SECONDS = 120;
+
+function getEmailOtpCooldownRemaining(string $email, int $cooldownSeconds = AUTH_OTP_COOLDOWN_SECONDS): int {
+    global $pdo;
+    $normEmail = mb_strtolower(trim($email));
+    if ($normEmail === '' || $cooldownSeconds <= 0) {
+        return 0;
+    }
+
+    $remaining = 0;
+    $lastSent = (int) ($_SESSION['auth_otp_last_sent'][$normEmail] ?? 0);
+    if ($lastSent > 0) {
+        $elapsed = time() - $lastSent;
+        if ($elapsed >= 0 && $elapsed < $cooldownSeconds) {
+            $remaining = max($remaining, $cooldownSeconds - $elapsed);
+        }
+    }
+
+    if (isset($pdo) && $pdo instanceof PDO) {
+        try {
+            $stmt = $pdo->prepare("SELECT GREATEST(0, ? - TIMESTAMPDIFF(SECOND, created_at, NOW())) AS rem
+                FROM email_logs
+                WHERE LOWER(to_email) = ? AND type = 'auth_otp' AND status != 'failed'
+                  AND TIMESTAMPDIFF(SECOND, created_at, NOW()) < ?
+                ORDER BY id DESC LIMIT 1");
+            $stmt->execute([$cooldownSeconds, $normEmail, $cooldownSeconds]);
+            $dbRem = $stmt->fetchColumn();
+            if ($dbRem !== false && (int) $dbRem > 0) {
+                $remaining = max($remaining, (int) $dbRem);
+            }
+        } catch (PDOException $e) {
+            error_log('otp cooldown check: ' . $e->getMessage());
+        }
+    }
+
+    return $remaining;
+}
+
+function hasActiveEmailOtp(string $email, string $action): bool {
+    $otp = $_SESSION['auth_otp'] ?? null;
+    if (!$otp) {
+        return false;
+    }
+    $normEmail = mb_strtolower(trim($email));
+    return mb_strtolower((string) ($otp['email'] ?? '')) === $normEmail
+        && ($otp['action'] ?? '') === $action
+        && (int) ($otp['expires_at'] ?? 0) > time()
+        && (int) ($otp['attempts'] ?? 0) < 5;
+}
+
+function startEmailOTP($email, $action, $name = '', &$cooldownRemaining = 0) {
+    $normEmail = mb_strtolower(trim((string) $email));
+    $cooldownRemaining = getEmailOtpCooldownRemaining($normEmail, AUTH_OTP_COOLDOWN_SECONDS);
+    if ($cooldownRemaining > 0) {
+        return false;
+    }
+
     $otp = (string) random_int(100000, 999999);
+    if (!sendAuthOtpMail($normEmail, $otp, $action, $name)) {
+        return false;
+    }
+
+    $now = time();
     $_SESSION['auth_otp'] = [
-        'email' => $email,
+        'email' => $normEmail,
+        'name' => (string) $name,
         'action' => $action,
         'code_hash' => password_hash($otp, PASSWORD_DEFAULT),
-        'expires_at' => time() + 600,
+        'sent_at' => $now,
+        'expires_at' => $now + 600,
         'attempts' => 0,
     ];
+    $_SESSION['auth_otp_last_sent'][$normEmail] = $now;
 
-    return sendAuthOtpMail($email, $otp, $action, $name);
+    return true;
 }
 
 function checkOTP($inputOtp, $email, $action) {
     $otp = $_SESSION['auth_otp'] ?? null;
     $inputOtp = trim((string) $inputOtp);
+    $normEmail = mb_strtolower(trim((string) $email));
 
-    if (!$otp || ($otp['email'] ?? '') !== $email || ($otp['action'] ?? '') !== $action) {
+    if (!$otp || mb_strtolower((string) ($otp['email'] ?? '')) !== $normEmail || ($otp['action'] ?? '') !== $action) {
         return false;
     }
     if (($otp['expires_at'] ?? 0) < time()) {
@@ -162,6 +243,169 @@ function checkOTP($inputOtp, $email, $action) {
 
     unset($_SESSION['auth_otp']);
     return true;
+}
+
+function ensurePasswordResetsTable(PDO $pdo): void {
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        customer_id INT NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        token_hash CHAR(64) NOT NULL UNIQUE,
+        otp_hash VARCHAR(255) NOT NULL,
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        expires_at DATETIME NOT NULL,
+        used_at DATETIME DEFAULT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE,
+        INDEX idx_password_resets_email_expires (email, expires_at),
+        INDEX idx_password_resets_customer (customer_id)
+    ) ENGINE=InnoDB");
+    $ensured = true;
+}
+
+function createPasswordReset(PDO $pdo, array $customer, int $ttlSeconds = 900, int $cooldownSeconds = AUTH_OTP_COOLDOWN_SECONDS): array {
+    ensurePasswordResetsTable($pdo);
+
+    $customerId = (int) $customer['id'];
+    $email = mb_strtolower(trim((string) $customer['email']));
+
+    if ($cooldownSeconds > 0) {
+        $coolStmt = $pdo->prepare("SELECT GREATEST(0, ? - TIMESTAMPDIFF(SECOND, created_at, NOW())) AS remaining
+            FROM password_resets
+            WHERE customer_id = ? AND used_at IS NULL AND expires_at > NOW()
+              AND TIMESTAMPDIFF(SECOND, created_at, NOW()) < ?
+            ORDER BY id DESC LIMIT 1");
+        $coolStmt->execute([$cooldownSeconds, $customerId, $cooldownSeconds]);
+        $remaining = $coolStmt->fetchColumn();
+        if ($remaining !== false && (int) $remaining > 0) {
+            return ['ok' => false, 'cooldown' => (int) $remaining];
+        }
+    }
+
+    $pdo->prepare("UPDATE password_resets SET used_at = NOW() WHERE customer_id = ? AND used_at IS NULL")
+        ->execute([$customerId]);
+
+    $pdo->exec("DELETE FROM password_resets WHERE expires_at < DATE_SUB(NOW(), INTERVAL 7 DAY)");
+
+    $token = bin2hex(random_bytes(32));
+    $tokenHash = hash('sha256', $token);
+    $otp = (string) random_int(100000, 999999);
+    $otpHash = password_hash($otp, PASSWORD_DEFAULT);
+
+    $stmt = $pdo->prepare("INSERT INTO password_resets (customer_id, email, token_hash, otp_hash, expires_at, created_at)
+        VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND), NOW())");
+    $stmt->execute([$customerId, $email, $tokenHash, $otpHash, $ttlSeconds]);
+
+    return [
+        'ok'    => true,
+        'id'    => (int) $pdo->lastInsertId(),
+        'token' => $token,
+        'otp'   => $otp,
+    ];
+}
+
+function cancelPasswordReset(PDO $pdo, int $resetId): void {
+    ensurePasswordResetsTable($pdo);
+    $pdo->prepare("DELETE FROM password_resets WHERE id = ?")->execute([$resetId]);
+}
+
+function findValidPasswordResetByToken(PDO $pdo, string $token): ?array {
+    ensurePasswordResetsTable($pdo);
+    $token = trim($token);
+    if (!preg_match('/^[a-f0-9]{64}$/i', $token)) {
+        return null;
+    }
+    $tokenHash = hash('sha256', strtolower($token));
+    $stmt = $pdo->prepare("SELECT pr.id, pr.customer_id, pr.email, pr.expires_at, c.full_name, c.status
+        FROM password_resets pr
+        JOIN customers c ON c.id = pr.customer_id
+        WHERE pr.token_hash = ? AND pr.used_at IS NULL AND pr.expires_at > NOW() AND c.status = 'active'
+        LIMIT 1");
+    $stmt->execute([$tokenHash]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function verifyPasswordResetOtp(PDO $pdo, string $email, string $otp): array {
+    ensurePasswordResetsTable($pdo);
+    $email = mb_strtolower(trim($email));
+    $otp = trim($otp);
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Email không hợp lệ.'];
+    }
+    if (!preg_match('/^\d{6}$/', $otp)) {
+        return ['ok' => false, 'error' => 'Mã xác nhận phải gồm đúng 6 chữ số.'];
+    }
+
+    $stmt = $pdo->prepare("SELECT pr.id, pr.customer_id, pr.email, pr.otp_hash, pr.attempts, pr.expires_at, c.full_name
+        FROM password_resets pr
+        JOIN customers c ON c.id = pr.customer_id
+        WHERE LOWER(pr.email) = ? AND pr.used_at IS NULL AND pr.expires_at > NOW() AND c.status = 'active'
+        ORDER BY pr.id DESC LIMIT 1");
+    $stmt->execute([$email]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Mã xác nhận không chính xác hoặc đã hết hạn. Vui lòng yêu cầu mã mới.'];
+    }
+
+    $attempts = (int) $row['attempts'];
+    if ($attempts >= 5) {
+        $pdo->prepare("UPDATE password_resets SET used_at = NOW() WHERE id = ?")->execute([$row['id']]);
+        return ['ok' => false, 'error' => 'Bạn đã nhập sai mã quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.'];
+    }
+
+    $newAttempts = $attempts + 1;
+    $pdo->prepare("UPDATE password_resets SET attempts = ? WHERE id = ?")->execute([$newAttempts, $row['id']]);
+
+    if (!password_verify($otp, (string) $row['otp_hash'])) {
+        if ($newAttempts >= 5) {
+            $pdo->prepare("UPDATE password_resets SET used_at = NOW() WHERE id = ?")->execute([$row['id']]);
+            return ['ok' => false, 'error' => 'Bạn đã nhập sai mã quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.'];
+        }
+        $left = 5 - $newAttempts;
+        return ['ok' => false, 'error' => "Mã xác nhận không chính xác (còn {$left} lần thử)."];
+    }
+
+    return ['ok' => true, 'reset' => $row];
+}
+
+function completePasswordReset(PDO $pdo, int $resetId, int $customerId, string $newPassword): bool {
+    ensurePasswordResetsTable($pdo);
+    $pdo->beginTransaction();
+    try {
+        $chk = $pdo->prepare("SELECT pr.id
+            FROM password_resets pr
+            JOIN customers c ON c.id = pr.customer_id
+            WHERE pr.id = ? AND pr.customer_id = ? AND pr.used_at IS NULL AND pr.expires_at > NOW() AND c.status = 'active'
+            FOR UPDATE");
+        $chk->execute([$resetId, $customerId]);
+        if (!$chk->fetchColumn()) {
+            $pdo->rollBack();
+            return false;
+        }
+
+        $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+        $pdo->prepare("UPDATE customers SET password = ? WHERE id = ? AND status = 'active'")
+            ->execute([$hash, $customerId]);
+
+        $pdo->prepare("UPDATE password_resets SET used_at = NOW() WHERE customer_id = ? AND used_at IS NULL")
+            ->execute([$customerId]);
+
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('completePasswordReset: ' . $e->getMessage());
+        return false;
+    }
 }
 
 /**

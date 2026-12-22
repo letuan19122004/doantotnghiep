@@ -164,7 +164,7 @@ renderPageHero('Lịch hẹn của tôi', 'Đổi hoặc huỷ miễn phí trư�
             </div>
             <a href="<?= pageUrl('dichvu/goi.php') ?>" class="btn-small btn-secondary">Xem tất cả gói</a>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">
             <?php foreach ($myPackages as $mp):
                 $isPaidPkg = $mp['payment_status'] === 'paid';
                 $isExpiredPkg = !empty($mp['expires_at']) && $mp['expires_at'] < date('Y-m-d');
@@ -210,7 +210,7 @@ renderPageHero('Lịch hẹn của tôi', 'Đổi hoặc huỷ miễn phí trư�
             <a href="<?= pageUrl('dat-lich.php') ?>" class="btn-gold">Giữ một khung giờ ngay</a>
         </div>
     <?php else: ?>
-    <div style="overflow-x:auto">
+    <div class="table-wrap responsive-cards-table">
     <table class="data-table">
         <thead>
             <tr><th>Dịch vụ</th><th>Chuyên viên</th><th>Thời gian</th><th>Giá</th><th>Trạng thái</th><th>Thanh toán</th><th>Thao tác</th></tr>
@@ -222,33 +222,39 @@ renderPageHero('Lịch hẹn của tôi', 'Đổi hoặc huỷ miễn phí trư�
             $timeShort = substr($a['appointment_time'], 0, 5);
         ?>
             <tr>
-                <td>
-                    <strong><?= clean($a['service_name']) ?></strong><br>
-                    <small class="muted"><?= (int) $a['duration_minutes'] ?> phút</small>
+                <td data-label="Dịch vụ">
+                    <div>
+                        <strong><?= clean($a['service_name']) ?></strong><br>
+                        <small class="muted"><?= (int) $a['duration_minutes'] ?> phút</small>
+                    </div>
                 </td>
-                <td><?= clean($a['staff_name'] ?? 'Chưa phân công') ?></td>
-                <td>
-                    <?= date('d/m/Y', strtotime($a['appointment_date'])) ?><br>
-                    <strong><?= $timeShort ?></strong>
+                <td data-label="Chuyên viên"><?= clean($a['staff_name'] ?? 'Chưa phân công') ?></td>
+                <td data-label="Thời gian">
+                    <div>
+                        <?= date('d/m/Y', strtotime($a['appointment_date'])) ?><br>
+                        <strong><?= $timeShort ?></strong>
+                    </div>
                 </td>
-                <td>
-                    <?php
-                    $finalCost = appointmentFinalPrice($a);
-                    $origCost = $a['original_price'] !== null ? (float) $a['original_price'] : (float) $a['price'];
-                    ?>
-                    <?php if ($finalCost < $origCost): ?>
-                        <small class="muted" style="text-decoration:line-through"><?= formatMoney($origCost) ?></small><br>
-                        <strong><?= formatMoney($finalCost) ?></strong>
-                    <?php else: ?>
-                        <?= formatMoney($finalCost) ?>
-                    <?php endif; ?>
-                    <?php if (!empty($a['customer_package_id'])): ?>
-                        <br><small class="muted">Dùng gói liệu trình</small>
-                    <?php endif; ?>
+                <td data-label="Giá">
+                    <div>
+                        <?php
+                        $finalCost = appointmentFinalPrice($a);
+                        $origCost = $a['original_price'] !== null ? (float) $a['original_price'] : (float) $a['price'];
+                        ?>
+                        <?php if ($finalCost < $origCost): ?>
+                            <small class="muted" style="text-decoration:line-through"><?= formatMoney($origCost) ?></small><br>
+                            <strong><?= formatMoney($finalCost) ?></strong>
+                        <?php else: ?>
+                            <?= formatMoney($finalCost) ?>
+                        <?php endif; ?>
+                        <?php if (!empty($a['customer_package_id'])): ?>
+                            <br><small class="muted">Dùng gói liệu trình</small>
+                        <?php endif; ?>
+                    </div>
                 </td>
-                <td><span class="badge badge-<?= clean($a['status']) ?>"><?= statusLabel($a['status']) ?></span></td>
-                <td><span class="badge badge-<?= clean($a['payment_status']) ?>"><?= statusLabel($a['payment_status']) ?></span></td>
-                <td>
+                <td data-label="Trạng thái"><span class="badge badge-<?= clean($a['status']) ?>"><?= statusLabel($a['status']) ?></span></td>
+                <td data-label="Thanh toán"><span class="badge badge-<?= clean($a['payment_status']) ?>"><?= statusLabel($a['payment_status']) ?></span></td>
+                <td data-label="Thao tác" class="cell-actions">
                     <div class="table-actions">
                         <?php if ($a['payment_status'] === 'paid'): ?>
                             <a href="<?= SITE_URL ?>/thanhtoan/hoadon.php?appointment_id=<?= (int) $a['id'] ?>" target="_blank" class="btn-small btn-secondary">Hóa đơn</a>

@@ -67,7 +67,7 @@ renderPageHero('Gói liệu trình', 'Mua theo gói nhiều buổi tiết kiệm
     <div class="card" style="margin-bottom:32px">
         <p class="eyebrow">Gói của tôi</p>
         <h3>Gói liệu trình bạn đã đăng ký</h3>
-        <div style="overflow-x:auto">
+        <div class="table-wrap" style="margin-bottom:0">
         <table class="data-table" style="margin-bottom:0">
             <thead><tr><th>Tên gói</th><th>Dịch vụ áp dụng</th><th>Số buổi còn lại</th><th>Thanh toán</th><th>Hạn dùng</th><th>Đặt buổi</th></tr></thead>
             <tbody>

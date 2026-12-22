@@ -29,9 +29,10 @@ function createDemoScenario(PDO $pdo, int $adminId): void {
         throw new DomainException('Cần gán ít nhất một dịch vụ có giá cho chuyên viên đang hoạt động.');
     }
 
+    $demoPhone = sprintf('0000%06d', $adminId % 1000000);
     $stmt = $pdo->prepare("INSERT INTO customers (full_name, email, phone, password)
-        VALUES ('Khách Demo Lotus', ?, '0000000000', ?)");
-    $stmt->execute([demoCustomerEmail($adminId), DEMO_CUSTOMER_MARKER]);
+        VALUES ('Khách Demo Lotus', ?, ?, ?)");
+    $stmt->execute([demoCustomerEmail($adminId), $demoPhone, DEMO_CUSTOMER_MARKER]);
     $customerId = (int) $pdo->lastInsertId();
 
     $book = $pdo->prepare("INSERT INTO appointments

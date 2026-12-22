@@ -79,8 +79,10 @@ if ($responseCode === '00') {
     renderPageHero('Thanh toán chưa hoàn tất', 'Bạn có thể thử lại hoặc trả tại Maison.');
     echo '<div class="container pad-page text-center">
         <div class="alert alert-error">Giao dịch bị huỷ hoặc không thành công.</div>
-        <a href="' . SITE_URL . '/thanhtoan/vnpay.php?appointment_id=' . (int)$payment['appointment_id'] . '" class="btn-gold">Thử lại VNPay</a>
-        <a href="' . SITE_URL . '/khachhang/lichhen.php" class="btn-secondary">Quay lại</a>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+            <a href="' . SITE_URL . '/thanhtoan/vnpay.php?appointment_id=' . (int)$payment['appointment_id'] . '" class="btn-gold">Thử lại VNPay</a>
+            <a href="' . SITE_URL . '/khachhang/lichhen.php" class="btn-secondary">Quay lại</a>
+        </div>
     </div>';
 }
 

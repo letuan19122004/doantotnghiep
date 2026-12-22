@@ -6,6 +6,8 @@
     const input = document.getElementById('chat-input');
     const sendBtn = document.getElementById('chat-send-btn');
 
+    if (!toggleBtn || !closeBtn || !chatBox || !messagesEl || !input || !sendBtn) return;
+
     let sessionId = localStorage.getItem('spa_chat_session');
     if (!sessionId) {
         sessionId = 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2);
@@ -14,14 +16,65 @@
 
     let greeted = false;
 
+    function isMobileSheet() {
+        return window.innerWidth <= 640;
+    }
+
+    function syncChatViewport() {
+        if (chatBox.classList.contains('hidden')) {
+            chatBox.style.height = '';
+            chatBox.style.top = '';
+            return;
+        }
+        if (isMobileSheet() && window.visualViewport) {
+            chatBox.style.height = window.visualViewport.height + 'px';
+            chatBox.style.top = window.visualViewport.offsetTop + 'px';
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        } else {
+            chatBox.style.height = '';
+            chatBox.style.top = '';
+        }
+    }
+
+    function setChatOpen(open) {
+        chatBox.classList.toggle('hidden', !open);
+        toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        document.body.classList.toggle('chat-open', open && isMobileSheet());
+
+        if (open) {
+            if (!greeted) {
+                appendMessage('ai', 'Xin chào. Tôi là concierge AI của Lotus Spa. Bạn muốn hỏi liệu trình, giá, chuyên viên hay khung giờ trống — cứ nhắn tôi.');
+                greeted = true;
+            }
+            syncChatViewport();
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        } else {
+            chatBox.style.height = '';
+            chatBox.style.top = '';
+        }
+    }
+
     toggleBtn.addEventListener('click', () => {
-        chatBox.classList.toggle('hidden');
-        if (!greeted && !chatBox.classList.contains('hidden')) {
-            appendMessage('ai', 'Xin chào. Tôi là concierge AI của Lotus Spa. Bạn muốn hỏi liệu trình, giá, chuyên viên hay khung giờ trống — cứ nhắn tôi.');
-            greeted = true;
+        setChatOpen(chatBox.classList.contains('hidden'));
+    });
+    closeBtn.addEventListener('click', () => setChatOpen(false));
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !chatBox.classList.contains('hidden')) {
+            setChatOpen(false);
         }
     });
-    closeBtn.addEventListener('click', () => chatBox.classList.add('hidden'));
+
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncChatViewport);
+        window.visualViewport.addEventListener('scroll', syncChatViewport);
+    }
+    window.addEventListener('resize', () => {
+        if (!chatBox.classList.contains('hidden')) {
+            document.body.classList.toggle('chat-open', isMobileSheet());
+            syncChatViewport();
+        }
+    });
 
     function appendMessage(sender, text) {
         const div = document.createElement('div');

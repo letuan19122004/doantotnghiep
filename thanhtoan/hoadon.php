@@ -53,33 +53,41 @@ $finalPrice = $row['paid_amount'] !== null ? (float) $row['paid_amount'] : appoi
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Hóa đơn #<?= (int) $row['id'] ?> - <?= SITE_NAME ?></title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body { font-family: "Be Vietnam Pro", system-ui, sans-serif; background: #f4f7f6; color: #1e293b; margin: 0; padding: 24px 16px; }
-.receipt { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #dde6e3; border-radius: 12px; padding: 32px; }
+body { font-family: "Be Vietnam Pro", system-ui, sans-serif; background: #f4f7f6; color: #1e293b; margin: 0; padding: calc(20px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+.receipt { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #dde6e3; border-radius: 12px; padding: 32px; overflow-wrap: anywhere; }
 .receipt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #dde6e3; padding-bottom: 18px; margin-bottom: 20px; }
 .receipt-brand strong { font-size: 20px; color: #1c4e46; display: block; }
 .receipt-brand small { color: #5b6875; font-size: 13px; }
 .receipt-meta { text-align: right; font-size: 13px; color: #5b6875; }
 .receipt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; font-size: 14px; }
+.receipt-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .receipt-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
 .receipt-table th, .receipt-table td { padding: 10px 8px; border-bottom: 1px solid #eef3f1; text-align: left; }
 .receipt-table th { color: #5b6875; font-weight: 600; background: #f8faf9; }
-.receipt-table .num { text-align: right; }
+.receipt-table .num { text-align: right; white-space: nowrap; }
 .receipt-total { margin-top: 14px; border-top: 2px solid #dde6e3; padding-top: 12px; font-size: 15px; }
-.receipt-total-row { display: flex; justify-content: space-between; margin: 6px 0; }
+.receipt-total-row { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; }
 .receipt-total-row.grand { font-size: 18px; font-weight: 700; color: #1c4e46; margin-top: 10px; }
-.receipt-actions { max-width: 640px; margin: 0 auto 16px; display: flex; justify-content: space-between; gap: 10px; }
-.btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid #c5d4cf; background: #fff; color: #1e293b; }
+.receipt-actions { max-width: 640px; margin: 0 auto 16px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid #c5d4cf; background: #fff; color: #1e293b; }
 .btn-primary { background: #2f7a6d; border-color: #2f7a6d; color: #fff; }
 @media print {
     body { background: #fff; padding: 0; }
     .receipt { border: none; border-radius: 0; padding: 0; max-width: 100%; }
     .receipt-actions { display: none; }
 }
-@media (max-width: 560px) { .receipt-grid, .receipt-head { grid-template-columns: 1fr; flex-direction: column; } .receipt-meta { text-align: left; } }
+@media (max-width: 560px) {
+    body { padding: 14px 12px 24px; }
+    .receipt { padding: 20px 16px; }
+    .receipt-grid, .receipt-head { grid-template-columns: 1fr; flex-direction: column; }
+    .receipt-meta { text-align: left; }
+    .receipt-total-row.grand { font-size: 16px; }
+    .receipt-actions .btn { flex: 1 1 auto; }
+}
 </style>
 </head>
 <body>
@@ -114,6 +122,7 @@ body { font-family: "Be Vietnam Pro", system-ui, sans-serif; background: #f4f7f6
         </div>
     </div>
 
+    <div class="receipt-table-wrap">
     <table class="receipt-table">
         <thead>
             <tr><th>Dịch vụ</th><th>Thời lượng</th><th class="num">Đơn giá</th></tr>
@@ -126,6 +135,7 @@ body { font-family: "Be Vietnam Pro", system-ui, sans-serif; background: #f4f7f6
             </tr>
         </tbody>
     </table>
+    </div>
 
     <div class="receipt-total">
         <div class="receipt-total-row"><span>Tạm tính</span><span><?= formatMoney($origPrice) ?></span></div>

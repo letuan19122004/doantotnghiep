@@ -232,7 +232,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
         <?php endforeach; ?>
         </div>
 
-        <div style="margin-top:18px;display:flex;gap:8px">
+        <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
             <button type="submit" class="btn-primary"><?= $editStaff ? 'Cập nhật nhân viên' : 'Thêm mới' ?></button>
             <?php if ($editStaff): ?><a href="<?= SITE_URL ?>/admin/staff.php" class="btn-secondary">Hủy</a><?php endif; ?>
         </div>
@@ -306,11 +306,11 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
                 <span>Nghỉ cả ngày</span>
             </label>
         </div>
-        <div id="off-hours-wrap" style="display:none;flex-direction:row;gap:8px;align-items:end">
+        <div id="off-hours-wrap" style="display:none;flex-direction:row;flex-wrap:wrap;gap:8px;align-items:end">
             <div><label>Từ giờ</label><input type="time" name="off_start" value="08:00"></div>
             <div><label>Đến giờ</label><input type="time" name="off_end" value="12:00"></div>
         </div>
-        <div style="flex:1;min-width:160px">
+        <div style="flex:1;min-width:min(100%,160px)">
             <label>Lý do</label>
             <input type="text" name="off_reason" placeholder="VD: Nghỉ phép, Lễ 30/4...">
         </div>

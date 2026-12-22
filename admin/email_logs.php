@@ -7,6 +7,8 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
 
 $types = [
     'auth_otp'              => 'Mã xác thực OTP',
+    'password_reset'        => 'Đặt lại mật khẩu',
+    'password_changed'      => 'Đổi mật khẩu',
     'booking_created'       => 'Xác nhận đặt lịch',
     'appointment_rescheduled' => 'Đổi lịch hẹn',
     'payment_success'       => 'Thanh toán thành công',
@@ -85,11 +87,12 @@ if ($viewId) {
     <p><strong>Đến:</strong> <?= clean($viewMail['to_email']) ?> ·
        <strong>Tiêu đề:</strong> <?= clean($viewMail['subject']) ?> ·
        <strong>Lúc:</strong> <?= date('d/m/Y H:i:s', strtotime($viewMail['created_at'])) ?></p>
-    <iframe style="width:100%;min-height:540px;border:1px solid #dde6e3;border-radius:8px;background:#ffffff" sandbox=""
+    <iframe class="admin-mail-iframe" sandbox=""
         srcdoc="<?= htmlspecialchars($viewMail['body_html'], ENT_QUOTES, 'UTF-8') ?>" title="Nội dung email"></iframe>
     <p><a href="<?= SITE_URL ?>/admin/email_logs.php" class="btn-small">← Về danh sách</a></p>
 <?php endif; ?>
 
+<div class="table-wrap">
 <table class="data-table">
     <thead><tr><th>#</th><th>Thời gian</th><th>Người nhận</th><th>Loại</th><th>Tiêu đề</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>
@@ -108,6 +111,7 @@ if ($viewId) {
     <?php if (!$logs): ?><tr><td colspan="7">Không có email nào khớp bộ lọc.</td></tr><?php endif; ?>
     </tbody>
 </table>
+</div>
 <?= renderPagination($page, $totalPages, ['type' => $filterType, 'q' => $search]) ?>
 
 <?php require_once __DIR__ . '/includes/admin_layout_bottom.php'; ?>

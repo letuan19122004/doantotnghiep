@@ -399,7 +399,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
     <a class="btn-secondary" href="<?= clean($calendarUrl(['date' => $start->modify("-$days days")->format('Y-m-d')])) ?>">← <?= $view === 'week' ? 'Tuần trước' : 'Ngày trước' ?></a>
     <a class="btn-secondary" href="<?= clean($calendarUrl(['date' => $today])) ?>">Hôm nay</a>
     <a class="btn-secondary" href="<?= clean($calendarUrl(['date' => $start->modify("+$days days")->format('Y-m-d')])) ?>"><?= $view === 'week' ? 'Tuần sau' : 'Ngày sau' ?> →</a>
-    <span style="flex:1"></span>
+    <span class="appointment-nav-spacer" aria-hidden="true"></span>
     <a class="btn-small <?= $filterStatus === '' ? 'btn-primary' : 'btn-secondary' ?>" href="<?= clean($calendarUrl(['status' => ''])) ?>">Tất cả</a>
     <a class="btn-small <?= $filterStatus === 'pending' ? 'btn-primary' : 'btn-secondary' ?>" href="<?= clean($calendarUrl(['status' => 'pending'])) ?>">Chờ xác nhận</a>
     <a class="btn-small <?= $filterStatus === 'confirmed' ? 'btn-primary' : 'btn-secondary' ?>" href="<?= clean($calendarUrl(['status' => 'confirmed'])) ?>">Đã xác nhận</a>

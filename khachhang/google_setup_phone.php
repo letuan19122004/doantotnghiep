@@ -12,16 +12,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf($_POST['csrf'] ?? null)) {
         $error = 'Phiên biểu mẫu đã hết hạn. Vui lòng tải lại trang.';
     } else {
-        $phone = trim($_POST['phone'] ?? '');
+        $phone = normalizePhoneNumber((string) ($_POST['phone'] ?? ''));
 
         if (!preg_match('/^0\d{9,10}$/', $phone)) {
             $error = 'Số điện thoại không hợp lệ (phải bắt đầu bằng 0, 10-11 số).';
+        } elseif (isCustomerPhoneTaken($pdo, $phone, (int) $customer['id'])) {
+            $error = 'Số điện thoại này đã được sử dụng bởi một tài khoản khác.';
         } else {
-            $stmt = $pdo->prepare("UPDATE customers SET phone = ? WHERE id = ?");
-            $stmt->execute([$phone, $customer['id']]);
-            $customer['phone'] = $phone;
-            unset($_SESSION['google_pending_customer']);
-            googleCompleteLogin($customer);
+            try {
+                $stmt = $pdo->prepare("UPDATE customers SET phone = ? WHERE id = ?");
+                $stmt->execute([$phone, $customer['id']]);
+                $customer['phone'] = $phone;
+                unset($_SESSION['google_pending_customer']);
+                googleCompleteLogin($customer);
+            } catch (PDOException $e) {
+                if ($e->getCode() === '23000') {
+                    $error = 'Số điện thoại này đã được sử dụng bởi một tài khoản khác.';
+                } else {
+                    throw $e;
+                }
+            }
         }
     }
 }

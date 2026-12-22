@@ -1,8 +1,7 @@
 <?php
 /**
- * Gửi thông báo email.
- * Mặc định MAIL_DRIVER=file: lưu HTML vào storage/mail + bảng email_logs (chạy được trên XAMPP).
- * Đổi MAIL_DRIVER=smtp và điền SMTP_* khi muốn gửi Gmail thật.
+ * Gửi thông báo email qua SMTP native hoặc lưu file HTML vào storage/mail + bảng email_logs.
+ * Cấu hình MAIL_DRIVER ('smtp' | 'file') và SMTP_* trong config/secrets.php hoặc biến môi trường.
  */
 
 function sendSpaMail($to, $subject, $htmlBody, $type = 'general', $customerId = null) {
@@ -78,6 +77,37 @@ function sendAuthOtpMail($to, $otp, $action = 'login', $name = '') {
         <p>Nếu bạn không yêu cầu mã này, vui lòng bỏ qua email.</p>';
 
     return sendSpaMail($to, 'Mã xác thực ' . SITE_NAME, $inner, 'auth_otp');
+}
+
+function sendPasswordResetMail($to, $resetUrl, $otp, $name = '', $customerId = null) {
+    $hello = $name ? '<p>Xin chào <strong>' . htmlspecialchars($name) . '</strong>,</p>' : '<p>Xin chào,</p>';
+    $safeUrl = htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8');
+    $inner = $hello . '
+        <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản ' . SITE_NAME . ' của bạn.</p>
+        <p style="text-align:center;margin:26px 0;">
+            <a href="' . $safeUrl . '" style="display:inline-block;background:#c4a574;color:#101915;padding:13px 26px;text-decoration:none;font-weight:bold;letter-spacing:1px;">Đặt lại mật khẩu</a>
+        </p>
+        <p>Hoặc nhập mã xác nhận 6 chữ số sau trên trang đặt lại mật khẩu:</p>
+        <p style="font-size:32px;letter-spacing:8px;text-align:center;font-weight:bold;color:#101915;margin:18px 0;">' . htmlspecialchars($otp) . '</p>
+        <p style="font-size:13px;color:#7a7166;word-break:break-all;">Nếu nút bấm không hoạt động, hãy sao chép liên kết sau vào trình duyệt:<br>
+            <a href="' . $safeUrl . '" style="color:#8b6d3b;">' . $safeUrl . '</a>
+        </p>
+        <p>Liên kết và mã xác nhận có hiệu lực trong <strong>15 phút</strong> và chỉ dùng được một lần. Không chia sẻ với bất kỳ ai.</p>
+        <p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email — mật khẩu của bạn vẫn an toàn.</p>';
+
+    return sendSpaMail($to, 'Đặt lại mật khẩu — ' . SITE_NAME, $inner, 'password_reset', $customerId);
+}
+
+function sendPasswordChangedMail($to, $name = '', $customerId = null) {
+    $hello = $name ? '<p>Xin chào <strong>' . htmlspecialchars($name) . '</strong>,</p>' : '<p>Xin chào,</p>';
+    $time = date('H:i \n\g\à\y d/m/Y');
+    $inner = $hello . '
+        <p>Mật khẩu tài khoản ' . SITE_NAME . ' của bạn vừa được thay đổi thành công lúc <strong>' . htmlspecialchars($time) . '</strong>.</p>
+        <p>Bạn có thể đăng nhập ngay bằng mật khẩu mới.</p>
+        <p><a href="' . htmlspecialchars(SITE_URL . '/khachhang/dangnhap.php', ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;background:#c4a574;color:#101915;padding:12px 20px;text-decoration:none;letter-spacing:1px;">Đăng nhập ngay</a></p>
+        <p>Nếu bạn không thực hiện thay đổi này, vui lòng liên hệ ngay hotline <strong>1900 1234</strong> để được hỗ trợ bảo mật tài khoản.</p>';
+
+    return sendSpaMail($to, 'Mật khẩu đã được thay đổi — ' . SITE_NAME, $inner, 'password_changed', $customerId);
 }
 
 function notifyBookingCreated(array $a) {

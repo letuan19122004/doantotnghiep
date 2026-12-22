@@ -180,7 +180,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
 
 <form method="get" class="filter-bar card" style="margin-bottom:20px">
     <label>Xem theo
-        <select name="report_type" onchange="this.form.submit()" style="padding:6px 10px; border-radius:4px; border:1px solid #ccc;">
+        <select name="report_type" onchange="this.form.submit()">
             <option value="day" <?= $reportType==='day'?'selected':'' ?>>Theo ngày</option>
             <option value="month" <?= $reportType==='month'?'selected':'' ?>>Theo tháng</option>
             <option value="year" <?= $reportType==='year'?'selected':'' ?>>Theo năm</option>
@@ -192,7 +192,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
         <label>Đến ngày <input type="date" name="date_to" value="<?= $toInput ?>" required></label>
     <?php elseif ($reportType !== 'year'): ?>
     <label>Năm
-        <select name="year" onchange="this.form.submit()" style="padding:6px 10px; border-radius:4px; border:1px solid #ccc;">
+        <select name="year" onchange="this.form.submit()">
             <?php for ($y = (int) date('Y'); $y >= 2020; $y--): ?>
                 <option value="<?= $y ?>" <?= $selectedYear===$y?'selected':'' ?>><?= $y ?></option>
             <?php endfor; ?>
@@ -201,7 +201,7 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
     <?php endif; ?>
     <?php if($reportType==='day'): ?>
     <label>Tháng
-        <select name="month" onchange="this.form.submit()" style="padding:6px 10px; border-radius:4px; border:1px solid #ccc;">
+        <select name="month" onchange="this.form.submit()">
             <?php for($m=1;$m<=12;$m++): ?>
                 <option value="<?= $m ?>" <?= $selectedMonth===$m?'selected':'' ?>>Tháng <?= $m ?></option>
             <?php endfor; ?>

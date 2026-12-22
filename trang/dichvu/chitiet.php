@@ -44,7 +44,6 @@ renderPageHero($service['name'], ($service['category_name'] ?: 'Liệu trình') 
     <div class="split">
         <div class="split-img">
             <img src="<?= clean($service['image'] ?: spaImg('facial', 1200)) ?>" alt="<?= clean($service['name']) ?>">
-            <span class="frame"></span>
         </div>
         <div class="split-copy">
             <p class="eyebrow"><?= clean($service['category_name'] ?? 'Liệu trình') ?></p>

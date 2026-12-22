@@ -108,13 +108,8 @@ function googleFindOrCreateCustomer(PDO $pdo, array $gUser) {
         if ($avatar && empty($row['avatar'])) $row['avatar'] = $avatar;
         return $row;
     }
-    try {
-        $stmt = $pdo->prepare("INSERT INTO customers (full_name, email, google_id, avatar, phone, password, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
-        $stmt->execute([$name, $email, $googleId, $avatar, null, null]);
-    } catch (PDOException $e) {
-        $stmt = $pdo->prepare("INSERT INTO customers (full_name, email, google_id, avatar, phone, password, status) VALUES (?, ?, ?, ?, '', '', 'active')");
-        $stmt->execute([$name, $email, $googleId, $avatar]);
-    }
+    $stmt = $pdo->prepare("INSERT INTO customers (full_name, email, google_id, avatar, phone, password, status) VALUES (?, ?, ?, ?, NULL, NULL, 'active')");
+    $stmt->execute([$name, $email, $googleId, $avatar]);
     $id = $pdo->lastInsertId();
     $stmt = $pdo->prepare("SELECT * FROM customers WHERE id = ?");
     $stmt->execute([$id]);

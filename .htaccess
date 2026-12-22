@@ -49,6 +49,8 @@ RewriteRule ^pages/journal/article\.php$ trang/nhatky/baiviet.php [L,R=301,QSA]
 # URL cũ khu vực khách hàng
 RewriteRule ^customer/login\.php$ khachhang/dangnhap.php [L,R=301,QSA]
 RewriteRule ^customer/register\.php$ khachhang/dangky.php [L,R=301]
+RewriteRule ^customer/forgot-password\.php$ khachhang/quenmatkhau.php [L,R=301]
+RewriteRule ^customer/reset-password\.php$ khachhang/datlaimatkhau.php [L,R=301,QSA]
 RewriteRule ^customer/dashboard\.php$ khachhang/taikhoan.php [L,R=301]
 RewriteRule ^customer/my-appointments\.php$ khachhang/lichhen.php [L,R=301,QSA]
 RewriteRule ^customer/notifications\.php$ khachhang/thongbao.php [L,R=301,QSA]

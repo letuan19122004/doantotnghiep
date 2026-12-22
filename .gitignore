@@ -11,5 +11,26 @@
 /storage/mail/*
 !/storage/mail/.gitkeep
 
-# Local diagnostics and generated reports
+# Local diagnostics, caches, logs, and generated reports
 /Bao-cao-tot-nghiep-Lotus-Spa*.docx
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.bak
+*.orig
+*.swp
+*.swo
+database/*.local.sql
+*.dump.sql
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Dependencies (if installed)
+/vendor/
+/node_modules/

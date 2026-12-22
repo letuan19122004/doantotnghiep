@@ -5,7 +5,7 @@ $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fullName = trim((string) ($_POST['full_name'] ?? ''));
     $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
-    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $phone = normalizePhoneNumber((string) ($_POST['phone'] ?? ''));
     $password = (string) ($_POST['password'] ?? '');
     $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
 
@@ -24,6 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$email]);
         if ($stmt->fetch()) {
             $error = 'Email này đã được đăng ký';
+        } elseif (isCustomerPhoneTaken($pdo, $phone)) {
+            $error = 'Số điện thoại này đã được đăng ký';
         } else {
             $_SESSION['temp_register_user'] = [
                 'full_name' => $fullName,
@@ -32,12 +34,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'password' => password_hash($password, PASSWORD_DEFAULT),
             ];
 
-            if (startEmailOTP($email, 'register', $fullName)) {
+            $cooldown = 0;
+            if (startEmailOTP($email, 'register', $fullName, $cooldown)) {
                 redirect(SITE_URL . '/trang/xac-thuc-otp.php');
             }
 
-            unset($_SESSION['temp_register_user']);
-            $error = 'Không gửi được mã xác thực. Vui lòng thử lại sau.';
+            if ($cooldown > 0) {
+                if (hasActiveEmailOtp($email, 'register')) {
+                    redirect(SITE_URL . '/trang/xac-thuc-otp.php?cooldown=1');
+                }
+                unset($_SESSION['temp_register_user']);
+                $error = "Bạn vừa yêu cầu mã xác thực gần đây. Vui lòng chờ {$cooldown} giây trước khi gửi lại mã mới.";
+            } else {
+                unset($_SESSION['temp_register_user']);
+                $error = 'Không gửi được mã xác thực. Vui lòng thử lại sau.';
+            }
         }
     }
 }

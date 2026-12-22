@@ -24,12 +24,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             SITE_URL . '/khachhang/taikhoan.php'
         );
 
-        if (startEmailOTP($customer['email'], 'login', $customer['full_name'])) {
+        $cooldown = 0;
+        if (startEmailOTP($customer['email'], 'login', $customer['full_name'], $cooldown)) {
             redirect(SITE_URL . '/trang/xac-thuc-otp.php');
         }
 
-        unset($_SESSION['temp_login_user'], $_SESSION['login_redirect_to']);
-        $error = 'Không gửi được mã xác thực. Vui lòng thử lại sau.';
+        if ($cooldown > 0) {
+            if (hasActiveEmailOtp($customer['email'], 'login')) {
+                redirect(SITE_URL . '/trang/xac-thuc-otp.php?cooldown=1');
+            }
+            unset($_SESSION['temp_login_user'], $_SESSION['login_redirect_to']);
+            $error = "Bạn vừa yêu cầu mã xác thực gần đây. Vui lòng chờ {$cooldown} giây trước khi gửi lại mã mới.";
+        } else {
+            unset($_SESSION['temp_login_user'], $_SESSION['login_redirect_to']);
+            $error = 'Không gửi được mã xác thực. Vui lòng thử lại sau.';
+        }
     }
 }
 
@@ -48,12 +57,18 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="auth-page">
             <p class="eyebrow">Sign in</p>
             <h1>Đăng nhập</h1>
+            <?php if (($_GET['msg'] ?? '') === 'password_reset'): ?>
+                <div class="alert alert-success">Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.</div>
+            <?php endif; ?>
             <?php if ($error): ?><div class="alert alert-error"><?= clean($error) ?></div><?php endif; ?>
             <form method="post" class="auth-form">
-                <label>Email</label>
-                <input type="email" name="email" required value="<?= clean($_POST['email'] ?? '') ?>">
-                <label>Mật khẩu</label>
-                <input type="password" name="password" required>
+                <label for="login-email">Email</label>
+                <input id="login-email" type="email" name="email" required value="<?= clean($_POST['email'] ?? '') ?>">
+                <div class="auth-label-row">
+                    <label for="login-password">Mật khẩu</label>
+                    <a href="<?= SITE_URL ?>/khachhang/quenmatkhau.php" class="auth-forgot-link">Quên mật khẩu?</a>
+                </div>
+                <input id="login-password" type="password" name="password" required>
                 <button type="submit" class="btn-gold" style="margin-top:20px">Đăng nhập</button>
             </form>
             <div class="auth-divider"><span>hoặc</span></div>

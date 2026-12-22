@@ -3,7 +3,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title><?= isset($pageTitle) ? clean($pageTitle) . ' — ' . SITE_NAME : SITE_NAME ?></title>
 <meta name="description" content="<?= clean($pageDesc ?? 'Lotus Spa — maison de beauté tại Sài Gòn. Massage trị liệu, chăm sóc da, liệu trình vàng và không gian riêng tư.') ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,7 +27,7 @@
             <a href="tel:19001234">Hotline 1900 1234</a>
         </div>
         <div class="header-inner">
-            <button class="nav-toggle" id="nav-toggle" aria-label="Mở menu"><span></span></button>
+            <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Mở menu" aria-expanded="false" aria-controls="main-nav"><span></span></button>
             <a href="<?= SITE_URL ?>/index.php" class="logo">
                 <span class="logo-mark">✿</span>
                 <span class="logo-text">
@@ -35,10 +35,24 @@
                     <small>Chăm sóc &amp; Thư giãn</small>
                 </span>
             </a>
-            <nav class="main-nav" id="main-nav">
+            <div class="nav-backdrop" id="nav-backdrop" aria-hidden="true"></div>
+            <nav class="main-nav" id="main-nav" aria-label="Điều hướng chính">
+                <div class="nav-drawer-head">
+                    <a href="<?= SITE_URL ?>/index.php" class="logo">
+                        <span class="logo-mark">✿</span>
+                        <span class="logo-text">
+                            <strong>LOTUS SPA</strong>
+                            <small>Chăm sóc &amp; Thư giãn</small>
+                        </span>
+                    </a>
+                    <button type="button" class="nav-close" id="nav-close" aria-label="Đóng menu">×</button>
+                </div>
                 <a href="<?= SITE_URL ?>/index.php" class="<?= isActiveNav('index.php') ?>">Trang chủ</a>
                 <div class="has-sub <?= isActiveNav(['trang/dichvu/index.php','trang/dichvu/chitiet.php']) ?>">
-                    <a class="nav-link" href="<?= pageUrl('dichvu/') ?>">Dịch vụ</a>
+                    <div class="nav-sub-row">
+                        <a class="nav-link" href="<?= pageUrl('dichvu/') ?>">Dịch vụ</a>
+                        <button type="button" class="sub-toggle" aria-expanded="false" aria-label="Mở danh mục Dịch vụ">▾</button>
+                    </div>
                     <div class="submenu">
                         <a href="<?= pageUrl('dichvu/') ?>">Toàn bộ menu</a>
                         <a href="<?= pageUrl('dichvu/') ?>#cham-soc-da-mat">Chăm sóc da</a>
@@ -49,7 +63,10 @@
                 </div>
                 <a href="<?= pageUrl('dichvu/goi.php') ?>" class="<?= isActiveNav('trang/dichvu/goi.php') ?>">Gói liệu trình</a>
                 <div class="has-sub <?= isActiveNav(['trang/gioithieu.php','trang/khampha/','trang/nhatky/']) ?>">
-                    <a class="nav-link" href="<?= pageUrl('gioithieu.php') ?>">Khám phá</a>
+                    <div class="nav-sub-row">
+                        <a class="nav-link" href="<?= pageUrl('gioithieu.php') ?>">Khám phá</a>
+                        <button type="button" class="sub-toggle" aria-expanded="false" aria-label="Mở danh mục Khám phá">▾</button>
+                    </div>
                     <div class="submenu">
                         <a href="<?= pageUrl('gioithieu.php') ?>">Câu chuyện Maison</a>
                         <a href="<?= pageUrl('khampha/doingu.php') ?>">Đội ngũ chuyên viên</a>

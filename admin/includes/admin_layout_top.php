@@ -8,7 +8,7 @@ $adminRole = $_SESSION['admin_role'] ?? 'staff';
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title><?= isset($pageTitle) ? clean($pageTitle) . ' - Quản trị' : 'Quản trị' ?> - <?= SITE_NAME ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,13 +18,15 @@ $adminRole = $_SESSION['admin_role'] ?? 'staff';
 </head>
 <body class="admin-body">
 <div class="admin-wrapper">
-    <aside class="admin-sidebar" id="admin-sidebar">
+    <div class="admin-backdrop" id="admin-backdrop" aria-hidden="true"></div>
+    <aside class="admin-sidebar" id="admin-sidebar" aria-label="Menu quản trị">
         <div class="admin-logo">
             <span class="admin-logo-mark">✿</span>
-            <div>
+            <div style="flex:1;min-width:0">
                 <strong><?= SITE_NAME ?></strong>
                 <small>Quản lý Spa</small>
             </div>
+            <button type="button" class="admin-close-btn" id="admin-close-btn" aria-label="Đóng menu quản trị">×</button>
         </div>
         <nav>
             <a href="<?= SITE_URL ?>/admin/index.php" class="<?= $currentPage === 'index.php' ? 'active' : '' ?>">Tổng quan</a>
@@ -49,7 +51,7 @@ $adminRole = $_SESSION['admin_role'] ?? 'staff';
     </aside>
     <main class="admin-main">
         <div class="admin-topbar">
-            <button type="button" class="admin-menu-btn" id="admin-menu-btn" aria-label="Mở menu quản trị">☰</button>
+            <button type="button" class="admin-menu-btn" id="admin-menu-btn" aria-label="Mở menu quản trị" aria-expanded="false" aria-controls="admin-sidebar">☰</button>
             <div class="admin-topbar-user">
                 <span>Xin chào, <strong><?= clean($_SESSION['admin_name'] ?? 'Admin') ?></strong></span>
                 <span class="admin-role-pill"><?= clean(adminRoleLabel($adminRole)) ?></span>

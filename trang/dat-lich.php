@@ -35,14 +35,16 @@ foreach ($services as $s) {
 }
 
 $bookingCustomer = null;
+$bookingMembership = null;
 $customerPackages = [];
 if (isCustomerLoggedIn()) {
-    $cid = currentCustomerId();
-    $cStmt = $pdo->prepare("SELECT full_name, email, phone, care_notes FROM customers WHERE id = ?");
+    $cid = (int) currentCustomerId();
+    $cStmt = $pdo->prepare("SELECT full_name, email, phone, care_notes, membership_tier FROM customers WHERE id = ?");
     $cStmt->execute([$cid]);
     $bookingCustomer = $cStmt->fetch() ?: null;
 
     if ($bookingCustomer) {
+        $bookingMembership = getCustomerMembershipInfo($pdo, $cid, $bookingCustomer['membership_tier'] ?? null);
         $pStmt = $pdo->prepare("SELECT cp.id, cp.remaining_sessions, cp.total_sessions, sp.name AS package_name, sp.service_id
             FROM customer_packages cp
             JOIN service_packages sp ON sp.id = cp.package_id
@@ -79,6 +81,16 @@ renderPageHero('Đặt lịch', 'Chọn liệu trình, chuyên viên và khung g
                     <small>Thông tin khách hàng</small>
                     <strong><?= clean($bookingCustomer['full_name']) ?></strong>
                     <span><?= clean($bookingCustomer['phone'] ?: 'Chưa có SĐT') ?> · <?= clean($bookingCustomer['email']) ?></span>
+                    <?php if ($bookingMembership): ?>
+                        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                            <span class="tier-badge tier-<?= clean($bookingMembership['code']) ?>"><?= clean($bookingMembership['short_name']) ?></span>
+                            <?php if ($bookingMembership['discount_percent'] > 0): ?>
+                                <span style="font-size:12px;color:var(--success);font-weight:600">Tự động giảm <?= (int) $bookingMembership['discount_percent'] ?>% mọi dịch vụ</span>
+                            <?php else: ?>
+                                <a href="<?= pageUrl('khampha/thanhvien.php') ?>" style="font-size:12px;color:var(--primary)">Xem quyền lợi nâng hạng →</a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <?php if (!empty($bookingCustomer['care_notes'])): ?>
                         <div class="muted" style="font-size:12px;margin-top:2px">Lưu ý hồ sơ: <?= clean($bookingCustomer['care_notes']) ?></div>
                     <?php endif; ?>
@@ -143,13 +155,17 @@ renderPageHero('Đặt lịch', 'Chọn liệu trình, chuyên viên và khung g
         <div id="payment-method-wrap">
             <label for="payment_method">Hình thức thanh toán</label>
             <select id="payment_method" name="payment_method">
-                <option value="cash">Thanh toán tại spa (tiền mặt / chuyển khoản)</option>
+                <option value="cash">Thanh toán tại spa (tiền mặt)</option>
+                <option value="bank_qr">Chuyển khoản QR ngân hàng (VietQR)</option>
                 <option value="vnpay">Thanh toán online qua VNPay <?= VNPAY_MODE === 'mock' ? '(cổng thử nghiệm)' : '(sandbox)' ?></option>
             </select>
-            <p class="muted" style="margin-top:6px;font-size:13px">
-                <?= VNPAY_MODE === 'mock'
+            <p id="payment-hint" class="muted" style="margin-top:6px;font-size:13px"
+               data-cash="Thanh toán trực tiếp tại quầy lễ tân khi đến spa."
+               data-bank-qr="Sau khi bấm Xác nhận đặt lịch, hệ thống sẽ mở ngay màn hình chọn ngân hàng &amp; mã VietQR kèm đúng số tiền và nội dung chuyển khoản."
+               data-vnpay="<?= clean(VNPAY_MODE === 'mock'
                     ? 'VNPay đang chạy ở chế độ thử nghiệm trên máy local, không trừ tiền thật.'
-                    : 'VNPay sandbox: thẻ thử NCB 9704198526191432198 — NGUYEN VAN A — 07/15 — OTP 123456.' ?>
+                    : 'VNPay sandbox: thẻ thử NCB 9704198526191432198 — NGUYEN VAN A — 07/15 — OTP 123456.') ?>">
+                Thanh toán trực tiếp tại quầy lễ tân khi đến spa.
             </p>
         </div>
 
@@ -163,6 +179,7 @@ renderPageHero('Đặt lịch', 'Chọn liệu trình, chuyên viên và khung g
         <p id="sum-meta"><?= $selectedPrice ? ($selectedPrice . ' · ' . $selectedDuration) : 'Giá và thời lượng sẽ hiện khi bạn chọn.' ?></p>
         <p id="sum-staff"></p>
         <p id="sum-time" aria-live="polite"></p>
+        <p id="sum-member-discount" style="color:var(--primary);font-weight:600"></p>
         <p id="sum-discount" style="color:var(--success);font-weight:600"></p>
         <p id="sum-total" style="color:var(--primary-text);font-weight:700;font-size:17px"><?= $selectedRawPrice > 0 ? 'Thanh toán: ' . formatMoney($selectedRawPrice) : '' ?></p>
         <p>Đổi hoặc huỷ miễn phí trước 4 giờ. Vui lòng đến sớm 10 phút trước giờ hẹn.</p>
@@ -173,6 +190,8 @@ renderPageHero('Đặt lịch', 'Chọn liệu trình, chuyên viên và khung g
 const SITE_URL = "<?= SITE_URL ?>";
 const IS_LOGGED_IN = <?= $bookingCustomer ? 'true' : 'false' ?>;
 const PRESELECTED_STAFF_ID = <?= $preselectedStaff ?>;
+const MEMBER_DISCOUNT_PERCENT = <?= $bookingMembership ? (int) $bookingMembership['discount_percent'] : 0 ?>;
+const MEMBER_TIER_NAME = <?= json_encode($bookingMembership ? $bookingMembership['name'] : '') ?>;
 </script>
 <script src="<?= SITE_URL ?>/assets/js/booking.js?v=<?= filemtime(BASE_PATH . '/assets/js/booking.js') ?>"></script>
 <?php require_once BASE_PATH . '/includes/footer.php'; ?>

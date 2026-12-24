@@ -101,7 +101,10 @@ ALTER TABLE appointments
 INSERT IGNORE INTO service_packages (id, name, slug, description, service_id, total_sessions, price, duration_days, status) VALUES
 (1, 'Gói Chăm Sóc Da 3 Buổi', 'goi-cham-soc-da-3-buoi', 'Liệu trình làm sạch sâu và cấp ẩm định kỳ 3 buổi cho làn da khỏe mịn.', 1, 3, 950000, 180, 'active'),
 (2, 'Gói Massage Thư Giãn 5 Buổi', 'goi-massage-thu-gian-5-buoi', 'Tiết kiệm chi phí cho khách hàng massage giảm căng cơ hàng tuần.', 2, 5, 2200000, 365, 'active'),
-(3, 'Gói Gold Facial 24K 3 Buổi', 'goi-gold-facial-3-buoi', 'Phục hồi và nâng cơ da chuyên sâu 3 buổi chuẩn bị cho sự kiện.', 4, 3, 3300000, 180, 'active');
+(3, 'Gói Gold Facial 24K 3 Buổi', 'goi-gold-facial-3-buoi', 'Phục hồi và nâng cơ da chuyên sâu 3 buổi chuẩn bị cho sự kiện.', 4, 3, 3300000, 180, 'active'),
+(4, 'Gói Hot Stone Trị Liệu 4 Buổi', 'goi-hot-stone-4-buoi', 'Trị liệu đá nóng Himalaya chuyên sâu 4 buổi giúp ngủ ngon và giảm đau mỏi vai gáy.', 6, 4, 2750000, 240, 'active'),
+(5, 'Gói Detox Tảo Biển 3 Buổi', 'goi-detox-tao-bien-3-buoi', 'Thanh lọc cơ thể và làm mịn da toàn thân với tảo Nha Trang & muối hồng 3 buổi.', 8, 3, 2250000, 180, 'active'),
+(6, 'Gói Aroma Ritual 5 Buổi', 'goi-aroma-ritual-5-buoi', 'Liệu pháp tinh dầu kết hợp xông hơi thảo mộc 5 buổi giúp tái tạo năng lượng định kỳ.', 9, 5, 3050000, 365, 'active');
 
 INSERT IGNORE INTO vouchers (code, name, discount_type, discount_value, min_order, max_discount, usage_limit, start_date, end_date, status) VALUES
 ('LOTUS10', 'Ưu đãi khách hàng mới giảm 10%', 'percent', 10, 300000, 150000, 200, CURDATE(), DATE_ADD(CURDATE(), INTERVAL 1 YEAR), 'active'),

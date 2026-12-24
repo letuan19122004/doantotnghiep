@@ -24,7 +24,7 @@ $note = trim((string) ($_POST['note'] ?? ''));
 $promoCode = strtoupper(trim((string) ($_POST['promo_code'] ?? '')));
 $customerPackageId = (int) ($_POST['customer_package_id'] ?? 0);
 $paymentMethod = trim((string) ($_POST['payment_method'] ?? 'cash'));
-if (!in_array($paymentMethod, ['cash', 'vnpay'], true)) {
+if (!in_array($paymentMethod, ['cash', 'bank_qr', 'vnpay'], true)) {
     $paymentMethod = 'cash';
 }
 if (mb_strlen($note) > 1000) {
@@ -44,10 +44,13 @@ if (!$service) {
 
 $originalPrice = (float) $service['price'];
 $discountAmount = 0.0;
+$memberDiscount = 0.0;
+$appliedMemberTier = null;
 $finalPrice = $originalPrice;
 $appliedVoucherCode = null;
 $appliedGiftCardCode = null;
 $appliedPackageId = null;
+$memberInfo = getCustomerMembershipInfo($pdo, $customerId);
 
 $pdo->beginTransaction();
 try {
@@ -96,21 +99,33 @@ try {
         $discountAmount = $originalPrice;
         $finalPrice = 0.0;
         $appliedPackageId = $customerPackageId;
-    } elseif ($promoCode !== '') {
-        // Ưu tiên 2: Áp dụng voucher hoặc thẻ quà tặng
-        $promo = evaluatePromoCode($pdo, $promoCode, $originalPrice, true);
-        if (!$promo['valid']) {
-            $pdo->rollBack();
-            jsonResponse(['error' => $promo['error']], 422);
+    } else {
+        // Ưu đãi tự động theo hạng thành viên
+        $memberDiscount = calculateMemberDiscount($originalPrice, (int) $memberInfo['discount_percent']);
+        if ($memberDiscount > 0) {
+            $appliedMemberTier = $memberInfo['code'];
         }
-        $discountAmount = $promo['discount'];
-        $finalPrice = $promo['final_price'];
-        if ($promo['type'] === 'voucher') {
-            $appliedVoucherCode = $promo['code'];
-        } else {
-            $appliedGiftCardCode = $promo['code'];
+        $afterMemberPrice = max(0.0, $originalPrice - $memberDiscount);
+        $promoDiscount = 0.0;
+
+        if ($promoCode !== '' && $afterMemberPrice > 0) {
+            // Cộng dồn mã giảm giá hoặc thẻ quà tặng trên phần còn lại
+            $promo = evaluatePromoCode($pdo, $promoCode, $afterMemberPrice, true);
+            if (!$promo['valid']) {
+                $pdo->rollBack();
+                jsonResponse(['error' => $promo['error']], 422);
+            }
+            $promoDiscount = $promo['discount'];
+            if ($promo['type'] === 'voucher') {
+                $appliedVoucherCode = $promo['code'];
+            } else {
+                $appliedGiftCardCode = $promo['code'];
+            }
+            consumePromoCode($pdo, $promo);
         }
-        consumePromoCode($pdo, $promo);
+
+        $discountAmount = $memberDiscount + $promoDiscount;
+        $finalPrice = max(0.0, $originalPrice - $discountAmount);
     }
 
     $initialStatus = $finalPrice <= 0 ? 'confirmed' : 'pending';
@@ -118,12 +133,12 @@ try {
 
     $stmt = $pdo->prepare("INSERT INTO appointments
         (customer_id, service_id, staff_id, appointment_date, appointment_time, duration_minutes,
-         original_price, discount_amount, final_price, voucher_code, gift_card_code, customer_package_id, booking_source,
+         original_price, discount_amount, member_tier, member_discount, final_price, voucher_code, gift_card_code, customer_package_id, booking_source,
          note, status, payment_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'online', ?, ?, ?)");
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'online', ?, ?, ?)");
     $stmt->execute([
         $customerId, $serviceId, $staffId, $date, $time, $service['duration_minutes'],
-        $originalPrice, $discountAmount, $finalPrice, $appliedVoucherCode, $appliedGiftCardCode, $appliedPackageId,
+        $originalPrice, $discountAmount, $appliedMemberTier, $memberDiscount, $finalPrice, $appliedVoucherCode, $appliedGiftCardCode, $appliedPackageId,
         $note, $initialStatus, $initialPaymentStatus,
     ]);
     $appointmentId = $pdo->lastInsertId();
@@ -162,6 +177,14 @@ if ($paymentMethod === 'vnpay' && $finalPrice > 0) {
         'success' => true,
         'appointment_id' => $appointmentId,
         'redirect' => SITE_URL . '/thanhtoan/vnpay.php?appointment_id=' . $appointmentId,
+    ]);
+}
+
+if ($paymentMethod === 'bank_qr' && $finalPrice > 0) {
+    jsonResponse([
+        'success' => true,
+        'appointment_id' => $appointmentId,
+        'redirect' => SITE_URL . '/khachhang/lichhen.php?booked=1&pay_qr=' . $appointmentId,
     ]);
 }
 

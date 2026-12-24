@@ -39,11 +39,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['customers_feedback'] = ['Đã lưu ghi chú chăm sóc khách hàng.', true];
         redirect($redirectUrl);
     }
+
+    if (isset($_POST['set_tier']) && isSuperAdmin()) {
+        $id = (int) ($_POST['customer_id'] ?? 0);
+        $newTier = trim((string) ($_POST['membership_tier'] ?? 'member'));
+        $validTiers = array_keys(membershipTiers());
+        if ($id > 0 && in_array($newTier, $validTiers, true)) {
+            $pdo->prepare("UPDATE customers SET membership_tier = ? WHERE id = ?")
+                ->execute([$newTier, $id]);
+            $tierCfg = getMembershipTierConfig($newTier);
+            $_SESSION['customers_feedback'] = ['Đã cập nhật hạng thành viên thành ' . $tierCfg['name'] . '.', true];
+        }
+        redirect($redirectUrl);
+    }
 }
 
 $search = trim((string) ($_GET['q'] ?? ''));
 $filterStatus = $_GET['status'] ?? '';
 if (!in_array($filterStatus, ['active', 'blocked'], true)) $filterStatus = '';
+$filterTier = $_GET['tier'] ?? '';
+$allTiers = membershipTiers();
+if (!isset($allTiers[$filterTier])) $filterTier = '';
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $perPage = 15;
 
@@ -57,6 +73,10 @@ if ($filterStatus !== '') {
     $where .= " AND c.status = ?";
     $params[] = $filterStatus;
 }
+if ($filterTier !== '') {
+    $where .= " AND c.membership_tier = ?";
+    $params[] = $filterTier;
+}
 
 $countStmt = $pdo->prepare("SELECT COUNT(*) FROM customers c $where");
 $countStmt->execute($params);
@@ -66,12 +86,13 @@ $page = min($page, $totalPages);
 $offset = ($page - 1) * $perPage;
 
 $sql = "SELECT c.*, COUNT(a.id) AS total_appointments,
-        COALESCE(SUM(CASE WHEN a.payment_status = 'paid' THEN COALESCE(a.final_price, s.price) ELSE 0 END), 0) AS total_spent
+        COALESCE(SUM(CASE WHEN a.payment_status = 'paid' AND a.status != 'cancelled' THEN COALESCE(a.final_price, s.price) ELSE 0 END), 0)
+        + COALESCE((SELECT SUM(cp.paid_amount) FROM customer_packages cp WHERE cp.customer_id = c.id AND cp.payment_status = 'paid' AND cp.status != 'cancelled'), 0) AS total_spent
         FROM customers c
         LEFT JOIN appointments a ON a.customer_id = c.id
         LEFT JOIN services s ON s.id = a.service_id
         $where
-        GROUP BY c.id ORDER BY c.created_at DESC LIMIT $perPage OFFSET $offset";
+        GROUP BY c.id ORDER BY total_spent DESC, c.created_at DESC LIMIT $perPage OFFSET $offset";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $customers = $stmt->fetchAll();
@@ -87,6 +108,15 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
 <form method="get" class="filter-bar">
     <div><label>Tìm kiếm</label><input type="text" name="q" placeholder="Tên, email, SĐT, ghi chú..." value="<?= clean($search) ?>"></div>
     <div>
+        <label>Hạng thành viên</label>
+        <select name="tier">
+            <option value="">Tất cả hạng</option>
+            <?php foreach ($allTiers as $tCode => $tCfg): ?>
+                <option value="<?= clean($tCode) ?>" <?= $filterTier === $tCode ? 'selected' : '' ?>><?= clean($tCfg['short_name']) ?> (-<?= (int) $tCfg['discount_percent'] ?>%)</option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div>
         <label>Trạng thái</label>
         <select name="status">
             <option value="">Tất cả</option>
@@ -95,19 +125,40 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
         </select>
     </div>
     <div><button type="submit" class="btn-primary">Lọc</button></div>
-    <?php if ($search !== '' || $filterStatus !== ''): ?>
+    <?php if ($search !== '' || $filterStatus !== '' || $filterTier !== ''): ?>
         <div><a href="<?= SITE_URL ?>/admin/customers.php" class="btn-secondary">Xóa lọc</a></div>
     <?php endif; ?>
 </form>
 
 <div class="table-wrap">
 <table class="data-table">
-    <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Số lịch / Chi tiêu</th><th>Hồ sơ da &amp; lưu ý chăm sóc</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+    <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Hạng thành viên</th><th>Số lịch / Chi tiêu</th><th>Hồ sơ da &amp; lưu ý chăm sóc</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
     <tbody>
-    <?php foreach ($customers as $c): ?>
+    <?php foreach ($customers as $c):
+        $resolvedTier = resolveMembershipTierCode((float) $c['total_spent'], $c['membership_tier'] ?? 'member');
+        $tierCfg = getMembershipTierConfig($resolvedTier);
+    ?>
         <tr>
             <td><strong><?= clean($c['full_name']) ?></strong></td>
             <td><?= clean($c['phone'] ?: '—') ?><br><small class="muted"><?= clean($c['email'] ?: 'Khách tại quầy') ?></small></td>
+            <td style="min-width:170px">
+                <span class="tier-badge tier-<?= clean($resolvedTier) ?>"><?= clean($tierCfg['short_name']) ?></span>
+                <?php if ($tierCfg['discount_percent'] > 0): ?>
+                    <small class="muted" style="display:block;margin-top:4px">Giảm <?= (int) $tierCfg['discount_percent'] ?>%</small>
+                <?php endif; ?>
+                <?php if (isSuperAdmin()): ?>
+                    <form method="post" style="display:flex;gap:4px;align-items:center;margin-top:6px">
+                        <input type="hidden" name="csrf" value="<?= clean(csrfToken()) ?>">
+                        <input type="hidden" name="customer_id" value="<?= (int) $c['id'] ?>">
+                        <select name="membership_tier" style="padding:4px 6px;font-size:12px;min-height:30px">
+                            <?php foreach ($allTiers as $tCode => $tOpt): ?>
+                                <option value="<?= clean($tCode) ?>" <?= $resolvedTier === $tCode ? 'selected' : '' ?>><?= clean($tOpt['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="submit" name="set_tier" class="btn-small btn-secondary" style="padding:4px 8px;min-height:30px">Đổi</button>
+                    </form>
+                <?php endif; ?>
+            </td>
             <td><?= (int) $c['total_appointments'] ?> lịch<br><strong><?= formatMoney($c['total_spent']) ?></strong></td>
             <td style="min-width:250px">
                 <form method="post" style="display:flex;gap:6px;align-items:center">
@@ -130,10 +181,10 @@ require_once __DIR__ . '/includes/admin_layout_top.php';
             </td>
         </tr>
     <?php endforeach; ?>
-    <?php if (!$customers): ?><tr><td colspan="6">Không tìm thấy khách hàng nào.</td></tr><?php endif; ?>
+    <?php if (!$customers): ?><tr><td colspan="7">Không tìm thấy khách hàng nào.</td></tr><?php endif; ?>
     </tbody>
 </table>
 </div>
-<?= renderPagination($page, $totalPages, ['q' => $search, 'status' => $filterStatus]) ?>
+<?= renderPagination($page, $totalPages, ['q' => $search, 'status' => $filterStatus, 'tier' => $filterTier]) ?>
 
 <?php require_once __DIR__ . '/includes/admin_layout_bottom.php'; ?>

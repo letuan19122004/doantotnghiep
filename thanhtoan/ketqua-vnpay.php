@@ -61,9 +61,7 @@ if ($responseCode === '00') {
         notifyPaymentSuccess($payload);
     }
     renderPageHero('Thanh toán thành công', 'Lịch hẹn đã được xác nhận.');
-    $confirmation = isDemoCustomerEmail($payment['email'])
-        ? 'Đã ghi nhận thanh toán thử vào báo cáo doanh thu.'
-        : 'Đã nhận thanh toán VNPay. Email xác nhận đã được gửi / lưu vào hộp thư.';
+    $confirmation = 'Đã nhận thanh toán VNPay. Email xác nhận đã được gửi / lưu vào hộp thư.';
     echo '<div class="container pad-page text-center">
         <div class="alert alert-success">' . $confirmation . '</div>
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">

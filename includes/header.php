@@ -12,9 +12,6 @@
 <link rel="stylesheet" href="<?= SITE_URL ?>/assets/css/style.css?v=<?= filemtime(BASE_PATH . '/assets/css/style.css') ?>">
 </head>
 <body>
-<?php if (isDemoCustomerSession()): ?>
-    <div class="announce-bar">Đang xem với tài khoản khách demo · <a href="<?= SITE_URL ?>/admin/demo.php">Về quản trị Demo</a></div>
-<?php endif; ?>
 <div class="announce-bar" id="announce-bar">
     Ưu đãi mùa thu — giảm 20% liệu trình Lotus Gold đến 30/09
     <button type="button" id="announce-close" aria-label="Đóng">×</button>

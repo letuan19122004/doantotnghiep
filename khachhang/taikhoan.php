@@ -9,6 +9,7 @@ $customer = $stmt->fetch();
 if (!$customer) {
     redirect(SITE_URL . '/khachhang/dangnhap.php');
 }
+$membership = getCustomerMembershipInfo($pdo, (int) $customerId, $customer['membership_tier'] ?? null);
 
 $profileError = '';
 $profileSuccess = '';
@@ -94,6 +95,49 @@ renderPageHero('Xin chào, ' . $customer['full_name'], 'Hồ sơ, lịch sắp t
     <?php if (($_GET['msg'] ?? '') === 'registered'): ?>
         <div class="alert alert-success">Đăng ký thành công! Chào mừng bạn đến với Lotus Spa.</div>
     <?php endif; ?>
+
+    <div class="member-status-card tier-card-<?= clean($membership['code']) ?>">
+        <div class="member-status-top">
+            <div>
+                <p class="eyebrow" style="margin-bottom:4px">Hạng thành viên Lotus</p>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                    <h2 style="margin:0"><?= clean($membership['name']) ?></h2>
+                    <span class="tier-badge tier-<?= clean($membership['code']) ?>"><?= clean($membership['short_name']) ?></span>
+                </div>
+                <p class="muted" style="margin:6px 0 0">
+                    Tổng chi tiêu tích lũy: <strong style="color:var(--ink)"><?= formatMoney($membership['total_spent']) ?></strong>
+                    <?php if ($membership['discount_percent'] > 0): ?>
+                        · Ưu đãi hiện tại: <strong style="color:var(--primary)">Giảm <?= (int) $membership['discount_percent'] ?>% tự động</strong> mọi dịch vụ
+                    <?php else: ?>
+                        · Tích lũy từ <strong>2.000.000 đ</strong> để nhận ưu đãi giảm giá tự động
+                    <?php endif; ?>
+                </p>
+            </div>
+            <a href="<?= pageUrl('khampha/thanhvien.php') ?>" class="btn-secondary">Xem bảng quyền lợi →</a>
+        </div>
+
+        <div class="tier-progress-wrap">
+            <div class="tier-progress-head">
+                <?php if ($membership['next_tier']): ?>
+                    <span>Tiến độ lên <strong><?= clean($membership['next_tier']['name']) ?></strong> (giảm <?= (int) $membership['next_tier']['discount_percent'] ?>%)</span>
+                    <span>Còn thiếu <strong><?= formatMoney($membership['amount_to_next']) ?></strong></span>
+                <?php else: ?>
+                    <span>Bạn đã đạt <strong>hạng thành viên cao nhất</strong> tại Lotus Spa!</span>
+                    <strong>100%</strong>
+                <?php endif; ?>
+            </div>
+            <div class="tier-progress-bar" role="progressbar" aria-valuenow="<?= (int) $membership['progress_percent'] ?>" aria-valuemin="0" aria-valuemax="100">
+                <div class="tier-progress-fill" style="width:<?= (int) $membership['progress_percent'] ?>%"></div>
+            </div>
+        </div>
+
+        <ul class="member-perks-inline">
+            <?php foreach ($membership['perks'] as $perk): ?>
+                <li><?= clean($perk) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+
     <div class="dashboard-grid">
         <div class="card">
             <p class="eyebrow">Profile</p>

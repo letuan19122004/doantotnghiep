@@ -139,7 +139,19 @@ body { font-family: "Be Vietnam Pro", system-ui, sans-serif; background: #f4f7f6
 
     <div class="receipt-total">
         <div class="receipt-total-row"><span>Tạm tính</span><span><?= formatMoney($origPrice) ?></span></div>
-        <?php if ($discount > 0): ?>
+        <?php
+        $memberDisc = (float) ($row['member_discount'] ?? 0);
+        $otherDisc = max(0.0, $discount - $memberDisc);
+        ?>
+        <?php if ($memberDisc > 0):
+            $tierCfg = getMembershipTierConfig((string) ($row['member_tier'] ?? 'member'));
+        ?>
+            <div class="receipt-total-row">
+                <span>Ưu đãi thành viên (<?= clean($tierCfg['name']) ?> -<?= (int) $tierCfg['discount_percent'] ?>%)</span>
+                <span>-<?= formatMoney($memberDisc) ?></span>
+            </div>
+        <?php endif; ?>
+        <?php if ($otherDisc > 0): ?>
             <div class="receipt-total-row">
                 <span>Giảm giá
                     <?php if ($row['customer_package_id']): ?>(Dùng buổi trong gói liệu trình)
@@ -147,7 +159,7 @@ body { font-family: "Be Vietnam Pro", system-ui, sans-serif; background: #f4f7f6
                     <?php elseif ($row['gift_card_code']): ?>(Thẻ quà <?= clean($row['gift_card_code']) ?>)
                     <?php endif; ?>
                 </span>
-                <span>-<?= formatMoney($discount) ?></span>
+                <span>-<?= formatMoney($otherDisc) ?></span>
             </div>
         <?php endif; ?>
         <div class="receipt-total-row grand">

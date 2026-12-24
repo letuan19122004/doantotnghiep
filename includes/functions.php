@@ -64,15 +64,6 @@ function safeRedirectUrl(?string $url, string $fallback): string {
 
 function currentCustomerId() {
     global $pdo;
-    if (isDemoCustomerSession()) {
-        static $demoCustomerId;
-        if ($demoCustomerId === null) {
-            $stmt = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND email = ? AND password = ? AND status = 'active'");
-            $stmt->execute([$_SESSION['demo_customer_id'], demoCustomerEmail((int) $_SESSION['admin_id']), DEMO_CUSTOMER_MARKER]);
-            $demoCustomerId = $stmt->fetchColumn();
-        }
-        return $demoCustomerId === false ? null : $demoCustomerId;
-    }
     $sessionId = $_SESSION['customer_id'] ?? null;
     if (!$sessionId) {
         return null;
@@ -94,18 +85,6 @@ function currentCustomerId() {
     return $verifiedId;
 }
 
-const DEMO_CUSTOMER_MARKER = '!lotus-demo-customer-v1';
-
-function isLocalDemoEnabled(): bool {
-    return VNPAY_MODE === 'mock'
-        && in_array(parse_url(SITE_URL, PHP_URL_HOST), ['localhost', '127.0.0.1', '[::1]'], true)
-        && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
-}
-
-function isDemoCustomerSession(): bool {
-    return isLocalDemoEnabled() && isset($_SESSION['demo_customer_id'], $_SESSION['admin_id']);
-}
-
 function normalizePhoneNumber(string $phone): string {
     return (string) preg_replace('/[\s.\-]+/', '', trim($phone));
 }
@@ -115,19 +94,9 @@ function isCustomerPhoneTaken(PDO $pdo, string $phone, int $excludeCustomerId = 
     if ($phone === '') {
         return false;
     }
-    $stmt = $pdo->prepare("SELECT id FROM customers
-        WHERE phone = ? AND id <> ? AND (password IS NULL OR password <> ?)
-        LIMIT 1");
-    $stmt->execute([$phone, $excludeCustomerId, DEMO_CUSTOMER_MARKER]);
+    $stmt = $pdo->prepare("SELECT id FROM customers WHERE phone = ? AND id <> ? LIMIT 1");
+    $stmt->execute([$phone, $excludeCustomerId]);
     return (bool) $stmt->fetchColumn();
-}
-
-function demoCustomerEmail(int $adminId): string {
-    return "lotus-demo-admin-$adminId@demo.invalid";
-}
-
-function isDemoCustomerEmail(string $email): bool {
-    return preg_match('/^lotus-demo-admin-[1-9][0-9]*@demo\.invalid$/iD', $email) === 1;
 }
 
 /**
@@ -812,4 +781,180 @@ function recordCashPayment(PDO $pdo, int $appointmentId, float $amount): void {
     $pdo->prepare("UPDATE appointments SET payment_status = 'paid',
         status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END
         WHERE id = ?")->execute([$appointmentId]);
+}
+
+/**
+ * Hệ thống xếp hạng thành viên & ưu đãi theo cấp bậc.
+ */
+function membershipTiers(): array {
+    return [
+        'member' => [
+            'code'             => 'member',
+            'level'            => 1,
+            'name'             => 'Thành viên Mới',
+            'short_name'       => 'Lv.1 · Mới',
+            'min_spent'        => 0,
+            'discount_percent' => 0,
+            'tagline'          => 'Bắt đầu hành trình chăm sóc',
+            'perks'            => [
+                'Tích lũy chi tiêu tự động sau mỗi lần thanh toán',
+                'Lưu hồ sơ da, dị ứng và lực tay ưa thích',
+                'Đặt lịch online 24/7, đổi/hủy miễn phí trước 4 giờ',
+            ],
+        ],
+        'silver' => [
+            'code'             => 'silver',
+            'level'            => 2,
+            'name'             => 'Lotus Silver',
+            'short_name'       => 'Lv.2 · Silver',
+            'min_spent'        => 2000000,
+            'discount_percent' => 5,
+            'tagline'          => 'Dành cho khách ghé định kỳ',
+            'perks'            => [
+                'Giảm tự động 5% mọi dịch vụ khi đặt lịch',
+                'Cộng dồn với mã giảm giá & thẻ quà tặng',
+                'Ưu tiên chọn chuyên viên quen theo hồ sơ',
+                'Quà sinh nhật: tặng 1 lần đắp mặt nạ dưỡng ẩm',
+            ],
+        ],
+        'gold' => [
+            'code'             => 'gold',
+            'level'            => 3,
+            'name'             => 'Lotus Gold',
+            'short_name'       => 'Lv.3 · Gold',
+            'min_spent'        => 5000000,
+            'discount_percent' => 10,
+            'featured'         => true,
+            'tagline'          => 'Được yêu thích nhất',
+            'perks'            => [
+                'Giảm tự động 10% mọi dịch vụ khi đặt lịch',
+                'Cộng dồn với mã giảm giá & thẻ quà tặng',
+                'Ưu tiên giữ phòng giờ vàng cuối tuần',
+                'Trà sen thượng hạng & phòng riêng chuẩn bị trước 15 phút',
+                'Hỗ trợ đổi lịch linh hoạt qua hotline ưu tiên',
+            ],
+        ],
+        'vip' => [
+            'code'             => 'vip',
+            'level'            => 4,
+            'name'             => 'Lotus Private VIP',
+            'short_name'       => 'Lv.4 · Private VIP',
+            'min_spent'        => 12000000,
+            'discount_percent' => 15,
+            'tagline'          => 'Đặc quyền concierge cao cấp',
+            'perks'            => [
+                'Giảm tự động 15% toàn bộ menu dịch vụ',
+                'Cộng dồn với mã giảm giá & thẻ quà tặng',
+                'Ưu tiên cao nhất mọi khung giờ & phòng Couple',
+                'Liệu trình cá nhân hóa theo hồ sơ da chuyên sâu',
+                'Đường dây concierge chăm sóc riêng 24/7',
+            ],
+        ],
+    ];
+}
+
+function getMembershipTierConfig(string $code): array {
+    $tiers = membershipTiers();
+    return $tiers[$code] ?? $tiers['member'];
+}
+
+function calculateMemberDiscount(float $orderAmount, int $discountPercent): float {
+    if ($orderAmount <= 0 || $discountPercent <= 0) {
+        return 0.0;
+    }
+    $discount = round($orderAmount * ($discountPercent / 100), -3);
+    return min($orderAmount, max(0.0, $discount));
+}
+
+function getCustomerTotalSpent(PDO $pdo, int $customerId): float {
+    $spent = 0.0;
+    try {
+        $stmt = $pdo->prepare("SELECT COALESCE(SUM(COALESCE(a.final_price, s.price)), 0)
+            FROM appointments a
+            JOIN services s ON s.id = a.service_id
+            WHERE a.customer_id = ? AND a.payment_status = 'paid' AND a.status != 'cancelled'");
+        $stmt->execute([$customerId]);
+        $spent += (float) $stmt->fetchColumn();
+
+        $pStmt = $pdo->prepare("SELECT COALESCE(SUM(paid_amount), 0)
+            FROM customer_packages
+            WHERE customer_id = ? AND payment_status = 'paid' AND status != 'cancelled'");
+        $pStmt->execute([$customerId]);
+        $spent += (float) $pStmt->fetchColumn();
+    } catch (PDOException $e) {
+        error_log('getCustomerTotalSpent: ' . $e->getMessage());
+    }
+    return max(0.0, $spent);
+}
+
+function resolveMembershipTierCode(float $totalSpent, ?string $savedTier = null): string {
+    $tiers = membershipTiers();
+    $earned = 'member';
+    foreach ($tiers as $code => $cfg) {
+        if ($totalSpent >= $cfg['min_spent']) {
+            $earned = $code;
+        }
+    }
+    if ($savedTier && isset($tiers[$savedTier]) && $tiers[$savedTier]['level'] > $tiers[$earned]['level']) {
+        return $savedTier;
+    }
+    return $earned;
+}
+
+function getCustomerMembershipInfo(PDO $pdo, int $customerId, ?string $savedTier = null): array {
+    $tiers = membershipTiers();
+    if ($savedTier === null) {
+        try {
+            $stmt = $pdo->prepare("SELECT membership_tier FROM customers WHERE id = ? LIMIT 1");
+            $stmt->execute([$customerId]);
+            $val = $stmt->fetchColumn();
+            $savedTier = is_string($val) ? $val : 'member';
+        } catch (PDOException $e) {
+            $savedTier = 'member';
+        }
+    }
+
+    $totalSpent = getCustomerTotalSpent($pdo, $customerId);
+    $tierCode = resolveMembershipTierCode($totalSpent, $savedTier);
+
+    if ($tierCode !== $savedTier) {
+        try {
+            $pdo->prepare("UPDATE customers SET membership_tier = ? WHERE id = ?")
+                ->execute([$tierCode, $customerId]);
+        } catch (PDOException $e) {
+            // Cột chưa tồn tại trên DB cũ: bỏ qua an toàn
+        }
+    }
+
+    $current = $tiers[$tierCode];
+    $ordered = array_values($tiers);
+    $nextTier = null;
+    foreach ($ordered as $idx => $t) {
+        if ($t['code'] === $tierCode && isset($ordered[$idx + 1])) {
+            $nextTier = $ordered[$idx + 1];
+            break;
+        }
+    }
+
+    $amountToNext = $nextTier ? max(0.0, (float) $nextTier['min_spent'] - $totalSpent) : 0.0;
+    if ($nextTier) {
+        $span = max(1, $nextTier['min_spent'] - $current['min_spent']);
+        $progress = (int) min(100, max(0, round((($totalSpent - $current['min_spent']) / $span) * 100)));
+    } else {
+        $progress = 100;
+    }
+
+    return [
+        'code'             => $current['code'],
+        'level'            => $current['level'],
+        'name'             => $current['name'],
+        'short_name'       => $current['short_name'],
+        'discount_percent' => $current['discount_percent'],
+        'tagline'          => $current['tagline'],
+        'perks'            => $current['perks'],
+        'total_spent'      => $totalSpent,
+        'next_tier'        => $nextTier,
+        'amount_to_next'   => $amountToNext,
+        'progress_percent' => $progress,
+    ];
 }

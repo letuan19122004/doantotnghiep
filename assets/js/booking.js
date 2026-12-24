@@ -10,6 +10,8 @@
     const applyPromoBtn = document.getElementById('apply-promo-btn');
     const promoStatus = document.getElementById('promo-status');
     const paymentWrap = document.getElementById('payment-method-wrap');
+    const paymentSelect = document.getElementById('payment_method');
+    const paymentHint = document.getElementById('payment-hint');
     const slots = document.getElementById('time-slots');
     const message = document.getElementById('booking-message');
     const stepsEl = document.getElementById('booking-steps');
@@ -82,25 +84,41 @@
             ? 'Thời gian: ' + (formattedDate ? formattedDate + ' · ' : '') + time.value + ' – ' + endTime(time.value, duration)
             : '';
 
+        const sumMemberDiscount = document.getElementById('sum-member-discount');
         const sumDiscount = document.getElementById('sum-discount');
         const sumTotal = document.getElementById('sum-total');
         const usingPackage = pkgSelect && pkgSelect.value !== '';
+        const memberPct = typeof MEMBER_DISCOUNT_PERCENT === 'number' ? MEMBER_DISCOUNT_PERCENT : 0;
+        const memberName = typeof MEMBER_TIER_NAME === 'string' ? MEMBER_TIER_NAME : '';
+        const memberDisc = memberPct > 0 && basePrice > 0
+            ? Math.min(basePrice, Math.max(0, Math.round((basePrice * memberPct / 100) / 1000) * 1000))
+            : 0;
+        const afterMemberPrice = Math.max(0, basePrice - memberDisc);
+
         if (!name) {
+            if (sumMemberDiscount) sumMemberDiscount.textContent = '';
             if (sumDiscount) sumDiscount.textContent = '';
             if (sumTotal) sumTotal.textContent = '';
         } else if (usingPackage) {
+            if (sumMemberDiscount) sumMemberDiscount.textContent = '';
             if (sumDiscount) sumDiscount.textContent = 'Dùng 1 buổi trong gói liệu trình (-' + formatVnd(basePrice) + ')';
             if (sumTotal) sumTotal.textContent = 'Thanh toán: 0 đ (Đã thanh toán theo gói)';
             if (paymentWrap) paymentWrap.style.display = 'none';
         } else {
             if (paymentWrap) paymentWrap.style.display = 'block';
+            if (sumMemberDiscount) {
+                sumMemberDiscount.textContent = memberDisc > 0
+                    ? 'Ưu đãi ' + (memberName || 'thành viên') + ' (-' + memberPct + '%): -' + formatVnd(memberDisc)
+                    : '';
+            }
             if (promoState && promoState.valid) {
                 if (sumDiscount) sumDiscount.textContent = 'Ưu đãi (' + promoState.code + '): -' + formatVnd(promoState.discount);
                 if (sumTotal) sumTotal.textContent = 'Thanh toán: ' + formatVnd(promoState.final_price);
                 if (paymentWrap && promoState.final_price <= 0) paymentWrap.style.display = 'none';
             } else {
                 if (sumDiscount) sumDiscount.textContent = '';
-                if (sumTotal) sumTotal.textContent = 'Thanh toán: ' + formatVnd(basePrice);
+                if (sumTotal) sumTotal.textContent = 'Thanh toán: ' + formatVnd(afterMemberPrice);
+                if (paymentWrap && afterMemberPrice <= 0) paymentWrap.style.display = 'none';
             }
         }
         updateSteps();
@@ -269,7 +287,18 @@
     });
     staff.addEventListener('change', () => { preselectedTime = ''; showError(''); loadTimeSlots(); });
     date.addEventListener('change', () => { preselectedTime = ''; showError(''); loadTimeSlots(); });
+    function syncPaymentHint() {
+        if (!paymentSelect || !paymentHint) return;
+        const map = {
+            cash: paymentHint.dataset.cash || '',
+            bank_qr: paymentHint.dataset.bankQr || '',
+            vnpay: paymentHint.dataset.vnpay || '',
+        };
+        paymentHint.textContent = map[paymentSelect.value] || '';
+    }
+
     if (pkgSelect) pkgSelect.addEventListener('change', updateSummary);
+    if (paymentSelect) paymentSelect.addEventListener('change', syncPaymentHint);
     if (applyPromoBtn) applyPromoBtn.addEventListener('click', applyPromo);
 
     form.addEventListener('submit', async event => {
@@ -307,6 +336,7 @@
     });
 
     syncPackageVisibility();
+    syncPaymentHint();
     updateSummary();
     if (service.value) {
         loadStaff();

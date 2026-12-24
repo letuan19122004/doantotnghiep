@@ -26,6 +26,12 @@ if (!defined('VNPAY_HASH_SECRET')) define('VNPAY_HASH_SECRET', getenv('VNPAY_HAS
 if (!defined('VNPAY_URL')) define('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
 if (!defined('VNPAY_RETURN_URL')) define('VNPAY_RETURN_URL', SITE_URL . '/thanhtoan/ketqua-vnpay.php');
 
+// Tài khoản nhận tiền chuyển khoản qua mã VietQR — ĐANG LÀ STK MẪU, thay bằng tài khoản thật khi chạy chính thức
+if (!defined('BANK_QR_BIN')) define('BANK_QR_BIN', '970422');            // Mã BIN ngân hàng nhận (970422 = MB Bank)
+if (!defined('BANK_QR_ACCOUNT_NO')) define('BANK_QR_ACCOUNT_NO', '0123456789999');
+if (!defined('BANK_QR_ACCOUNT_NAME')) define('BANK_QR_ACCOUNT_NAME', 'LOTUS SPA LUXURY');
+if (!defined('BANK_QR_BANK_NAME')) define('BANK_QR_BANK_NAME', 'MB Bank (Ngân hàng Quân Đội)');
+
 if (!defined('GOOGLE_CLIENT_ID')) define('GOOGLE_CLIENT_ID', getenv('GOOGLE_CLIENT_ID') ?: '');
 if (!defined('GOOGLE_CLIENT_SECRET')) define('GOOGLE_CLIENT_SECRET', getenv('GOOGLE_CLIENT_SECRET') ?: '');
 if (!defined('GOOGLE_REDIRECT_URI')) define('GOOGLE_REDIRECT_URI', SITE_URL . '/khachhang/google_callback.php');

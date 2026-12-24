@@ -23,6 +23,7 @@ CREATE TABLE customers (
     password VARCHAR(255) DEFAULT NULL,
     avatar VARCHAR(255) DEFAULT NULL,
     care_notes TEXT DEFAULT NULL,
+    membership_tier ENUM('member','silver','gold','vip') NOT NULL DEFAULT 'member',
     status ENUM('active','blocked') DEFAULT 'active',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -182,6 +183,8 @@ CREATE TABLE appointments (
     duration_minutes INT NOT NULL DEFAULT 60,
     original_price DECIMAL(12,2) DEFAULT NULL,
     discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+    member_tier VARCHAR(20) DEFAULT NULL,
+    member_discount DECIMAL(12,2) NOT NULL DEFAULT 0,
     final_price DECIMAL(12,2) DEFAULT NULL,
     voucher_code VARCHAR(40) DEFAULT NULL,
     gift_card_code VARCHAR(32) DEFAULT NULL,

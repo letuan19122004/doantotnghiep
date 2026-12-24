@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$email]);
             $customer = $stmt->fetch();
 
-            if ($customer && $customer['status'] === 'active' && !isDemoCustomerEmail((string) $customer['email'])) {
+            if ($customer && $customer['status'] === 'active') {
                 $res = createPasswordReset($pdo, $customer);
                 if (!$res['ok']) {
                     $wait = (int) ($res['cooldown'] ?? AUTH_OTP_COOLDOWN_SECONDS);

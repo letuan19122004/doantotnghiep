@@ -42,9 +42,6 @@ $adminRole = $_SESSION['admin_role'] ?? 'staff';
             <a href="<?= SITE_URL ?>/admin/reviews.php" class="<?= $currentPage === 'reviews.php' ? 'active' : '' ?>">Đánh giá</a>
             <a href="<?= SITE_URL ?>/admin/messages.php" class="<?= $currentPage === 'messages.php' ? 'active' : '' ?>">Liên hệ &amp; Quà tặng</a>
             <a href="<?= SITE_URL ?>/admin/email_logs.php" class="<?= $currentPage === 'email_logs.php' ? 'active' : '' ?>">Nhật ký email</a>
-            <?php if (isLocalDemoEnabled() && isSuperAdmin()): ?>
-                <a href="<?= SITE_URL ?>/admin/demo.php" class="<?= $currentPage === 'demo.php' ? 'active' : '' ?>">Kịch bản demo</a>
-            <?php endif; ?>
             <a href="<?= SITE_URL ?>/index.php" target="_blank" rel="noopener">Xem website ↗</a>
             <a href="<?= SITE_URL ?>/admin/logout.php">Đăng xuất</a>
         </nav>

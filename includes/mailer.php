@@ -7,10 +7,6 @@
 function sendSpaMail($to, $subject, $htmlBody, $type = 'general', $customerId = null) {
     global $pdo;
 
-    if (isDemoCustomerEmail((string) $to)) {
-        return true;
-    }
-
     $html = mailLayout($subject, $htmlBody);
     $status = 'logged';
 
@@ -112,7 +108,11 @@ function sendPasswordChangedMail($to, $name = '', $customerId = null) {
 
 function notifyBookingCreated(array $a) {
     $when = date('H:i', strtotime($a['appointment_time'])) . ' · ' . date('d/m/Y', strtotime($a['appointment_date']));
-    $pay = ($a['payment_method'] ?? 'cash') === 'vnpay' ? 'Thanh toán online VNPay (sandbox)' : 'Thanh toán tại Maison';
+    $pay = match ($a['payment_method'] ?? 'cash') {
+        'vnpay'   => 'Thanh toán online VNPay (sandbox)',
+        'bank_qr' => 'Chuyển khoản QR ngân hàng (VietQR)',
+        default   => 'Thanh toán tại Maison',
+    };
     $inner = '<p>Xin chào <strong>' . htmlspecialchars($a['full_name']) . '</strong>,</p>
         <p>Maison đã nhận lịch hẹn của bạn.</p>
         <p><strong>Liệu trình:</strong> ' . htmlspecialchars($a['service_name']) . '<br>

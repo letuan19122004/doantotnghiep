@@ -260,7 +260,8 @@ renderPageHero('Lịch hẹn của tôi', 'Đổi hoặc huỷ miễn phí trư�
                             <a href="<?= SITE_URL ?>/thanhtoan/hoadon.php?appointment_id=<?= (int) $a['id'] ?>" target="_blank" class="btn-small btn-secondary">Hóa đơn</a>
                         <?php endif; ?>
                         <?php if ($a['payment_status'] === 'unpaid' && in_array($a['status'], ['pending', 'confirmed'], true)): ?>
-                            <a href="<?= SITE_URL ?>/thanhtoan/vnpay.php?appointment_id=<?= (int) $a['id'] ?>" class="btn-small btn-primary">Thanh toán</a>
+                            <button type="button" class="btn-small btn-primary"
+                                onclick="openPayModal(<?= (int) $a['id'] ?>, <?= (int) round($finalCost) ?>)">Thanh toán</button>
                         <?php endif; ?>
                         <?php if ($canModify && $a['staff_id'] && $a['service_status'] === 'active'): ?>
                             <button type="button" class="btn-small btn-secondary" onclick="toggleReschedule(<?= (int) $a['id'] ?>)">Đổi lịch</button>
@@ -339,5 +340,137 @@ async function loadRescheduleSlots(id, serviceId, staffId, date) {
         select.innerHTML = '<option value="">Lỗi tải khung giờ</option>';
     }
 }
+</script>
+
+<div id="pay-modal" class="pay-modal" hidden>
+    <div class="pay-modal-box" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
+        <button type="button" class="pay-modal-close" onclick="closePayModal()" aria-label="Đóng">×</button>
+        <div id="pay-step-banks">
+            <h3 id="pay-modal-title">Chọn ngân hàng thanh toán</h3>
+            <p class="muted">Số tiền: <strong class="pay-amount"></strong></p>
+            <input type="search" id="pay-bank-search" class="pay-bank-search" placeholder="Tìm ngân hàng..." oninput="filterBanks(this.value)">
+            <div id="pay-bank-list" class="pay-bank-list"></div>
+            <p style="margin-top:14px;text-align:center"><a id="pay-vnpay-link" href="#" class="btn-small btn-secondary">Hoặc thanh toán qua VNPay</a></p>
+        </div>
+        <div id="pay-step-qr" hidden>
+            <button type="button" class="btn-small btn-secondary" onclick="showBankStep()">← Chọn ngân hàng khác</button>
+            <h3 style="margin-top:12px">Quét mã QR để thanh toán</h3>
+            <p class="muted" id="pay-qr-bank"></p>
+            <img id="pay-qr-img" class="pay-qr-img" alt="Mã QR thanh toán">
+            <div class="pay-qr-info">
+                <div><span>Số tiền</span><strong class="pay-amount"></strong></div>
+                <div><span>Ngân hàng nhận</span><strong><?= clean(BANK_QR_BANK_NAME) ?></strong></div>
+                <div><span>Số tài khoản</span><strong><?= clean(BANK_QR_ACCOUNT_NO) ?></strong></div>
+                <div><span>Chủ tài khoản</span><strong><?= clean(BANK_QR_ACCOUNT_NAME) ?></strong></div>
+                <div><span>Nội dung</span><strong id="pay-qr-note"></strong></div>
+            </div>
+            <a id="pay-open-app" class="btn-small btn-primary" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:12px">Mở ứng dụng ngân hàng</a>
+            <p class="muted" style="font-size:12px;margin-top:10px">Vui lòng giữ nguyên nội dung chuyển khoản. Spa sẽ xác nhận thanh toán sau khi nhận được tiền.</p>
+        </div>
+    </div>
+</div>
+<style>
+.pay-modal { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.pay-modal[hidden] { display: none; }
+.pay-modal-box { background: #fff; border-radius: 14px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 24px; position: relative; }
+.pay-modal-close { position: absolute; top: 8px; right: 10px; border: 0; background: none; font-size: 26px; cursor: pointer; line-height: 1; width: 44px; height: 44px; display: grid; place-items: center; }
+.pay-bank-search { width: 100%; padding: 10px 12px; border: 1px solid #dde6e3; border-radius: 8px; margin: 8px 0 12px; }
+.pay-bank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr)); gap: 10px; }
+.pay-bank-item { border: 1px solid #dde6e3; border-radius: 10px; background: #fff; padding: 10px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-align: center; }
+.pay-bank-item:hover { border-color: #2f7a6d; box-shadow: 0 2px 8px rgba(47,122,109,.15); }
+.pay-bank-item img { width: 72px; height: 32px; object-fit: contain; }
+.pay-qr-img { display: block; width: 100%; max-width: 300px; margin: 10px auto; }
+.pay-qr-info div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; font-size: 14px; }
+.pay-qr-info span { color: #64748b; }
+</style>
+<script>
+const PAY_CFG = {
+    bin: <?= json_encode(BANK_QR_BIN) ?>,
+    acc: <?= json_encode(BANK_QR_ACCOUNT_NO) ?>,
+    name: <?= json_encode(BANK_QR_ACCOUNT_NAME) ?>,
+    vnpay: <?= json_encode(SITE_URL . '/thanhtoan/vnpay.php?appointment_id=') ?>
+};
+const VN_BANKS = [
+    ['Vietcombank','VCB','vcb'],['VietinBank','ICB','icb'],['BIDV','BIDV','bidv'],['Agribank','VBA','vba'],
+    ['Techcombank','TCB','tcb'],['MB Bank','MB','mb'],['ACB','ACB','acb'],['VPBank','VPB','vpb'],
+    ['TPBank','TPB','tpb'],['Sacombank','STB','stb'],['HDBank','HDB','hdb'],['VIB','VIB','vib'],
+    ['SHB','SHB','shb'],['Eximbank','EIB','eib'],['MSB','MSB','msb'],['OCB','OCB','ocb'],
+    ['SeABank','SEAB','seab'],['LPBank','LPB','lpb'],['Nam A Bank','NAB','nab'],['Bac A Bank','BAB','bab'],
+    ['ABBANK','ABB','abb'],['VietABank','VAB','vab'],['PVcomBank','PVCB','pvcb'],['Kienlongbank','KLB','klb'],
+    ['BaoViet Bank','BVB','bvb'],['Saigonbank','SGICB','sgicb'],['NCB','NCB','ncb'],['VietBank','VIETBANK','vietbank'],
+    ['SCB','SCB','scb'],['Cake by VPBank','CAKE','cake'],['Timo','TIMO','timo'],['Ubank','UBANK','ubank']
+];
+let payCtx = { id: 0, amount: 0 };
+
+function fmtVnd(n) { return n.toLocaleString('vi-VN') + ' ₫'; }
+
+function renderBanks(list) {
+    const box = document.getElementById('pay-bank-list');
+    box.innerHTML = '';
+    list.forEach(([name, code, app]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pay-bank-item';
+        btn.innerHTML = `<img src="https://api.vietqr.io/img/${code}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span></span>`;
+        btn.querySelector('span').textContent = name;
+        btn.onclick = () => showQr(name, app);
+        box.appendChild(btn);
+    });
+}
+
+function filterBanks(q) {
+    q = q.trim().toLowerCase();
+    renderBanks(VN_BANKS.filter(b => b[0].toLowerCase().includes(q) || b[1].toLowerCase().includes(q)));
+}
+
+function openPayModal(id, amount) {
+    payCtx = { id, amount };
+    document.querySelectorAll('.pay-amount').forEach(el => el.textContent = fmtVnd(amount));
+    document.getElementById('pay-vnpay-link').href = PAY_CFG.vnpay + id;
+    document.getElementById('pay-bank-search').value = '';
+    renderBanks(VN_BANKS);
+    showBankStep();
+    document.getElementById('pay-modal').hidden = false;
+}
+
+function closePayModal() { document.getElementById('pay-modal').hidden = true; }
+
+function showBankStep() {
+    document.getElementById('pay-step-banks').hidden = false;
+    document.getElementById('pay-step-qr').hidden = true;
+}
+
+function showQr(bankName, app) {
+    const note = 'LOTUS' + payCtx.id;
+    const qs = new URLSearchParams({ amount: payCtx.amount, addInfo: note, accountName: PAY_CFG.name });
+    document.getElementById('pay-qr-img').src =
+        `https://img.vietqr.io/image/${PAY_CFG.bin}-${PAY_CFG.acc}-compact2.png?${qs}`;
+    document.getElementById('pay-qr-note').textContent = note;
+    document.getElementById('pay-qr-bank').textContent = 'Mở ứng dụng ' + bankName + ' và quét mã bên dưới';
+    document.getElementById('pay-open-app').href = `https://dl.vietqr.io/pay?app=${app}`;
+    document.getElementById('pay-step-banks').hidden = true;
+    document.getElementById('pay-step-qr').hidden = false;
+}
+
+document.getElementById('pay-modal').addEventListener('click', e => { if (e.target.id === 'pay-modal') closePayModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePayModal(); });
+<?php
+$autoPayQrId = (int) ($_GET['pay_qr'] ?? 0);
+$autoPayQrAmount = 0;
+if ($autoPayQrId > 0) {
+    foreach ($appointments as $a) {
+        if ((int) $a['id'] === $autoPayQrId
+            && $a['payment_status'] === 'unpaid'
+            && in_array($a['status'], ['pending', 'confirmed'], true)
+        ) {
+            $autoPayQrAmount = (int) round(appointmentFinalPrice($a));
+            break;
+        }
+    }
+}
+if ($autoPayQrId > 0 && $autoPayQrAmount > 0):
+?>
+openPayModal(<?= $autoPayQrId ?>, <?= $autoPayQrAmount ?>);
+<?php endif; ?>
 </script>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
